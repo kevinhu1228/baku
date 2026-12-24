@@ -302,6 +302,7 @@ dependencies = [
  "ba-remesh-gpu",
  "ba-rigid-gpu",
  "ba-scene-graph",
+ "ba-snow-gpu",
  "ba-spec",
  "ba-supervisor",
  "base64 0.22.1",

@@ -9,6 +9,7 @@ pub mod hair;
 pub(crate) mod registry;
 pub mod rigid;
 pub(crate) mod scene;
+pub mod snow;
 #[cfg(test)]
 mod sdna;
 pub mod softbody;
@@ -207,6 +208,7 @@ pub const COMMANDS: &[(&str, NativeHandler)] = &[
     ("hair.solve", hair::handle_solve),
     ("rigid.presets", rigid::handle_presets),
     ("rigid.solve", rigid::handle_solve),
+    ("snow.solve", snow::handle_solve),
     ("softbody.presets", softbody::handle_presets),
     ("softbody.solve", softbody::handle_solve),
 ];

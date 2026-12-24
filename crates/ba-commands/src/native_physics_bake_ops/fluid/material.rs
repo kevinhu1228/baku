@@ -734,6 +734,15 @@ impl<'a> Builder<'a> {
         Ok(n)
     }
 
+    fn separate_color(&mut self, x: f32, y: f32) -> Result<Handle> {
+        let n = self.create("ShaderNodeSeparateColor", "Separate Color", x, y)?;
+        self.add_in_color(n, "Color", "Color", [0.0; 4])?;
+        for out in ["Red", "Green", "Blue"] {
+            self.add_out(n, "NodeSocketFloat", out, out)?;
+        }
+        Ok(n)
+    }
+
     fn geometry(&mut self, x: f32, y: f32) -> Result<Handle> {
         let n = self.create("ShaderNodeNewGeometry", "Geometry", x, y)?;
         for out in [
@@ -1515,6 +1524,52 @@ fn droplet_material(
 /// Cycles Principled Volume optics for a gas, smoke or fire volume. Only the
 /// Volume input of the material output is linked: the VDB grids drive density
 /// and temperature, never a uniform surface or emission box.
+/// Managed Cycles snow shader: compaction from the `snow_state` colour drives base colour,
+/// roughness and the random-walk subsurface radius, over two scales of noise bump.
+pub(crate) fn snow(engine: &mut NativeEngine) -> Result<String> {
+    Builder::build_managed(engine, "BA Snow", |b| {
+        let attr = b.attribute("snow_state", -1900.0, 600.0)?;
+        let separate = b.separate_color(-1680.0, 600.0)?;
+        b.link(attr, 0, separate, "Color")?;
+        let compact = b.map_clamped(separate, 0, [0.0, 1.0, 0.0, 1.0], -1450.0, 600.0)?;
+
+        let bsdf = b.principled_node("Principled BSDF", -250.0, 500.0)?;
+        b.set_str(bsdf, "subsurface_method", "RANDOM_WALK")?;
+        b.scalar(bsdf, "Subsurface Weight", 1.0)?;
+        b.vector(bsdf, "Subsurface Radius", [0.35, 0.55, 0.9])?;
+        let sss_scale = b.map_clamped(compact, 0, [0.0, 1.0, 0.01, 0.0025], -720.0, 820.0)?;
+        b.link(sss_scale, 0, bsdf, "Subsurface Scale")?;
+        let rough = b.map_clamped(compact, 0, [0.0, 1.0, 0.75, 0.35], -720.0, 620.0)?;
+        b.link(rough, 0, bsdf, "Roughness")?;
+
+        let base = b.mix_rgb("MIX", -720.0, 420.0)?;
+        b.rgb(base, "Color1", [0.93, 0.95, 0.98])?;
+        b.rgb(base, "Color2", [0.7254, 0.741, 0.7644])?;
+        b.link(compact, 0, base, "Fac")?;
+        b.link(base, 0, bsdf, "Base Color")?;
+
+        let coords = b.tex_coord(-2050.0, 1120.0)?;
+        let coarse = b.noise(90.0, 4.0, -1700.0, 1120.0)?;
+        b.link_named(coords, "Object", coarse, "Vector")?;
+        let fine = b.noise(900.0, 2.0, -1700.0, 840.0)?;
+        b.link_named(coords, "Object", fine, "Vector")?;
+        let bump_coarse = b.bump(-720.0, 1120.0)?;
+        b.scalar(bump_coarse, "Distance", 0.002)?;
+        b.scalar(bump_coarse, "Strength", 0.35)?;
+        b.link(coarse, 0, bump_coarse, "Height")?;
+        let bump_fine = b.bump(-450.0, 900.0)?;
+        b.scalar(bump_fine, "Distance", 0.0004)?;
+        b.scalar(bump_fine, "Strength", 0.25)?;
+        b.link(fine, 0, bump_fine, "Height")?;
+        b.link(bump_fine, 0, bump_coarse, "Normal")?;
+        b.link(bump_coarse, 0, bsdf, "Normal")?;
+
+        let out = b.output_material(80.0, 500.0)?;
+        b.link(bsdf, 0, out, "Surface")?;
+        Ok(())
+    })
+}
+
 fn gas_material(engine: &mut NativeEngine, look: &VolumeFireShader) -> Result<String> {
     let name = format!("baku_fluid_gas_{}", look.name);
     Builder::build_managed(engine, &name, |b| {

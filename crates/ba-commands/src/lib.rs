@@ -504,6 +504,7 @@ pub const PATH_PARAMS: &[(&str, &str)] = &[
     ("script.run", "root"),
     ("session.open", "path"),
     ("session.save", "path"),
+    ("snow.solve", "output_dir"),
     ("spatial.lasso", "cam_meta"),
     ("spatial.lasso", "image"),
     ("spatial.lasso", "out_crop"),

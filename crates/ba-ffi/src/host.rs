@@ -609,6 +609,29 @@ pub struct BaHostApi {
         unsafe extern "C" fn(u64, u32, *const BaBakeConfig, *const c_char) -> BaStatus,
     pub scene_import_asset: unsafe extern "C" fn(u64, *const c_char, *mut u32) -> BaStatus,
     pub scene_export_asset: unsafe extern "C" fn(u64, u32, *const c_char) -> BaStatus,
+    pub scene_snow: unsafe extern "C" fn(
+        u64,
+        *const BaSnowConfig,
+        *const BaSnowMaterial,
+        usize,
+        *const BaSnowSolid,
+        usize,
+        *const BaSnowCover,
+        usize,
+        *const u32,
+        usize,
+        *const BaSnowVolume,
+        usize,
+        *const BaSnowWind,
+        *const BaSnowFall,
+        *const BaSnowPowder,
+        *const BaSnowLook,
+        *const c_char,
+        *mut u32,
+    ) -> BaStatus,
+    pub scene_snow_stats: unsafe extern "C" fn(u64, u32, *mut BaSnowStats) -> BaStatus,
+    pub scene_snow_contact: unsafe extern "C" fn(u64, u32, u32, *mut f32) -> BaStatus,
+    pub snow_material: unsafe extern "C" fn(*const c_char, *mut BaSnowMaterial) -> BaStatus,
 }
 
 pub static BA_HOST_API: BaHostApi = BaHostApi {
@@ -785,6 +808,10 @@ pub static BA_HOST_API: BaHostApi = BaHostApi {
     scene_bake_selected: ba_scene_bake_selected,
     scene_import_asset: ba_scene_import_asset,
     scene_export_asset: ba_scene_export_asset,
+    scene_snow: ba_scene_snow,
+    scene_snow_stats: ba_scene_snow_stats,
+    scene_snow_contact: ba_scene_snow_contact,
+    snow_material: ba_snow_material,
 };
 
 #[unsafe(no_mangle)]

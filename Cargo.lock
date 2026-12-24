@@ -538,6 +538,7 @@ dependencies = [
  "ba-remesh-gpu",
  "ba-rigid-gpu",
  "ba-scene-graph",
+ "ba-snow-gpu",
  "ba-ui-rpc",
  "blake3",
  "exr",

@@ -121,13 +121,15 @@ pub(super) struct Timeline {
     pub smoke: Vec<Arc<Mutex<smoke::Smoke>>>,
     pub assets: Vec<asset::Asset>,
     pub liquids: Vec<Arc<Mutex<liquid::Source>>>,
+    pub snow: Vec<Arc<Mutex<snow::Source>>>,
 }
 
 pub(super) struct Sample<'a> {
     pub scene: Cow<'a, Scene>,
     pub(super) normals: Vec<(usize, Vec<[f32; 3]>)>,
-    pub rain: Vec<(usize, &'static str, Vec<f32>)>,
+    pub rain: Vec<(usize, &'static str, Vec<[f32; 4]>)>,
     pub velocity: HashMap<usize, (f32, Vec<[f32; 3]>)>,
+    pub snow_mist: Vec<snow::MistVolume>,
 }
 
 fn hermite_t(t: f32) -> f32 {
@@ -527,9 +529,14 @@ impl Timeline {
             normals: vec![],
             rain: vec![],
             velocity: HashMap::new(),
+            snow_mist: vec![],
         };
         for (i, source) in self.liquids.iter().enumerate() {
             let mut guard = source.lock().map_err(|_| engine("fluid source poisoned"))?;
+            guard.append(frame, i, &mut sample).map_err(engine)?;
+        }
+        for (i, source) in self.snow.iter().enumerate() {
+            let mut guard = source.lock().map_err(|_| engine("snow source poisoned"))?;
             guard.append(frame, i, &mut sample).map_err(engine)?;
         }
         Ok(sample)
@@ -594,6 +601,7 @@ impl Document {
         let exposure = motion::Exposure::sample(&mut self.film, &self.scene, frame, interval)?;
         let mut sample = self.film.sample(&self.scene, frame)?;
         let rain = std::mem::take(&mut sample.rain);
+        let snow_mist = std::mem::take(&mut sample.snow_mist);
         let normals = std::mem::take(&mut sample.normals);
         scene::export_snapshot(
             &sample.scene,
@@ -779,6 +787,10 @@ impl Document {
                         .lock()
                         .map_err(|_| anyhow::anyhow!("smoke source poisoned"))?;
                     guard.append(graph, i, frame)?;
+                }
+                let mist_base = self.film.smoke.len();
+                for mist in &snow_mist {
+                    snow::emit_mist(graph, mist_base + mist.index, mist)?;
                 }
                 graph.frame = i32::try_from(frame)?;
                 self.film.objects.export(graph, &light_spreads)?;

@@ -30,6 +30,7 @@ ba-blend = { path = "../ba-blend" }
 ba-ext = { path = "../ba-ext" }
 ba-farm = { path = "../ba-farm" }
 ba-fluid-gpu = { path = "../ba-fluid-gpu" }
+ba-snow-gpu = { path = "../ba-snow-gpu" }
 ba-geonodes-gpu = { path = "../ba-geonodes-gpu" }
 ba-protocol = { path = "../ba-protocol", features = ["farm"] }
 ba-scene-graph = { path = "../ba-scene-graph" }

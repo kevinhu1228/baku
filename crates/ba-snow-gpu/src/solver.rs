@@ -14,8 +14,8 @@ use crate::{
 };
 use ba_fluid_gpu::{collider::ColliderShape, gpu_context::GpuContext};
 
-const COMMON: &str = include_str!("../shaders/common.wgsl");
-const COLLIDER: &str = include_str!("../shaders/collider.wgsl");
+pub(crate) const COMMON: &str = include_str!("../shaders/common.wgsl");
+pub(crate) const COLLIDER: &str = include_str!("../shaders/collider.wgsl");
 const FIXED: f32 = 262_144.0;
 /// Cells kept free around the requested bounds: two blocks for the stencil
 /// and two in which leaving snow is caught.
@@ -152,7 +152,7 @@ pub struct SnowSolver {
     substeps_group: Option<wgpu::BindGroup>,
     substeps_layout: wgpu::BindGroupLayout,
     pub(crate) clock: Option<Clock>,
-    particle_side: u8,
+    pub(crate) particle_side: u8,
     layout_side: u8,
     pub(crate) particles: u32,
     particle_capacity: u32,
@@ -499,6 +499,34 @@ impl SnowSolver {
         self.ctx.queue.submit([encoder.finish()]);
         self.particle_capacity = count;
         Ok(())
+    }
+
+    pub(crate) fn buffer(&self, slot: Slot) -> &Buffer {
+        &self.buffers[&slot]
+    }
+
+    /// Brings solids and room for `settling` new points up to date.
+    pub(crate) fn prepare_air(&mut self, settling: u32) -> SnowResult<()> {
+        if !self.buffers.contains_key(&Poses) || !self.buffers.contains_key(&Materials) {
+            let now = self.uniform(self.frame.max(1), 1.0);
+            self.ctx
+                .queue
+                .write_buffer(&self.buffers[&Now], 0, bytemuck::bytes_of(&now));
+            let poses = self.pose_table(self.frame.max(1));
+            self.upload(Poses, "snow poses", &poses)?;
+            let table = self.material_table();
+            self.upload(Materials, "snow materials", &table)?;
+        }
+        let needed = self.particles.saturating_add(settling);
+        if needed > self.particle_capacity {
+            self.grow_particles(needed.saturating_add(needed / 4))?;
+        }
+        Ok(())
+    }
+
+    /// Points were added, thinned or removed on the GPU since the last sort.
+    pub(crate) fn disturbed(&mut self) {
+        self.sorted = false;
     }
 
     pub fn config(&self) -> &SnowConfig {
@@ -872,11 +900,17 @@ impl SnowSolver {
         self.upload(PosesNext, "snow poses", &poses)?;
         let table = self.material_table();
         self.upload(Materials, "snow materials", &table)?;
-        self.write_forget_rows();
-        let mut encoder = self.ctx.device.create_command_encoder(&Default::default());
-        self.encode_full_sort(&mut encoder);
-        let c = self.submit(encoder)?;
-        self.absorb(&c)?;
+        loop {
+            self.write_forget_rows();
+            let mut encoder = self.ctx.device.create_command_encoder(&Default::default());
+            self.encode_full_sort(&mut encoder);
+            let c = self.submit(encoder)?;
+            if self.outgrown(&c)? {
+                continue;
+            }
+            self.absorb(&c)?;
+            break;
+        }
         self.sorted = true;
         Ok(())
     }
@@ -892,19 +926,33 @@ impl SnowSolver {
             .write_buffer(&self.buffers[&Args], 160, bytemuck::cast_slice(&rows));
     }
 
+    /// A sort that ran out of block slots leaves its input untouched: make
+    /// room and tell the caller to sort again.
+    fn outgrown(&mut self, c: &[u32]) -> SnowResult<bool> {
+        if c[7] & 2 == 0 {
+            return Ok(false);
+        }
+        self.particle_side ^= 1;
+        self.grow_full(c[4].saturating_add(c[4] / 2 + 256))?;
+        self.ctx.queue.write_buffer(
+            &self.buffers[&Counters],
+            28,
+            bytemuck::bytes_of(&(c[7] & !2)),
+        );
+        self.ctx.queue.write_buffer(
+            &self.buffers[&Counters],
+            32,
+            bytemuck::bytes_of(&self.stats.escaped),
+        );
+        Ok(true)
+    }
+
     fn absorb(&mut self, c: &[u32]) -> SnowResult<()> {
         if c[7] & 1 != 0 {
             return Err(SnowError::Overflow {
                 kind: "snow grid blocks",
                 needed: c[2].max(c[3]).into(),
                 capacity: self.grid_capacity.into(),
-            });
-        }
-        if c[7] & 2 != 0 {
-            return Err(SnowError::Overflow {
-                kind: "snow blocks",
-                needed: c[4].into(),
-                capacity: self.full_capacity.into(),
             });
         }
         self.particles = c[0];
@@ -920,14 +968,6 @@ impl SnowSolver {
     }
 
     pub fn step_frame(&mut self) -> SnowResult<SnowStats> {
-        if self.particles == 0 {
-            self.frame += 1;
-            self.stats = SnowStats {
-                frame: self.frame,
-                ..Default::default()
-            };
-            return Ok(self.stats.clone());
-        }
         if !self.sorted {
             self.sort_all()?;
         }
@@ -1014,7 +1054,11 @@ impl SnowSolver {
             clock.resolve(&mut encoder);
         }
         let c = self.submit(encoder)?;
-        self.absorb(&c)?;
+        if self.outgrown(&c)? {
+            self.sort_all()?;
+        } else {
+            self.absorb(&c)?;
+        }
         let timings = match &self.clock {
             Some(clock) => clock.read(&self.ctx)?,
             None => Vec::new(),
@@ -1089,7 +1133,9 @@ impl SnowSolver {
         }
         let mut data = vec![0u32; (bytes / 4) as usize];
         for (s, row) in data
-            .chunks_exact_mut((UNIFORM_STRIDE / 4) as usize)
+            .as_chunks_mut::<{ (UNIFORM_STRIDE / 4) as usize }>()
+            .0
+            .iter_mut()
             .enumerate()
         {
             row[..4].copy_from_slice(&[s as u32, self.config.measure_contact.into(), steps, every]);
@@ -1103,7 +1149,7 @@ impl SnowSolver {
         let raw = self
             .ctx
             .read_buffer_typed::<u32>(&self.buffers[&Load], self.config.colliders.len() * 12)?;
-        for (load, words) in self.contact.iter_mut().zip(raw.chunks_exact(12)) {
+        for (load, words) in self.contact.iter_mut().zip(raw.as_chunks::<12>().0) {
             let wide = |i: usize| {
                 let bits = u64::from(words[2 * i]) | (u64::from(words[2 * i + 1]) << 32);
                 (bits as i64 as f64 / 67_108_864.0) as f32

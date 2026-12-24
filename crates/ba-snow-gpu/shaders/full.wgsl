@@ -238,6 +238,7 @@ fn plan() {
 @compute @workgroup_size(1)
 fn finish() {
   let n = min(atomicLoad(&counters[4]), capacity());
+  if ((atomicLoad(&counters[7]) & 2u) != 0u) { return; }
   atomicStore(&counters[0], atomicLoad(&counters[14]));
   atomicStore(&counters[1], atomicLoad(&cells[min(atomicLoad(&counters[5]), n) * 64u]));
   args[0] = rows((atomicLoad(&counters[0]) + 255u) / 256u);

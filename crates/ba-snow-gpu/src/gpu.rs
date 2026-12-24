@@ -193,7 +193,7 @@ impl Clock {
         let ticks = ctx.read_buffer_typed::<u64>(&self.ticks, labels.len() * 2)?;
         let ms = f64::from(ctx.queue.get_timestamp_period()) * 1e-6;
         let mut out: Vec<(&'static str, f64)> = Vec::new();
-        for (label, t) in labels.iter().zip(ticks.chunks_exact(2)) {
+        for (label, t) in labels.iter().zip(ticks.as_chunks::<2>().0) {
             let spent = t[1].saturating_sub(t[0]) as f64 * ms;
             match out.iter_mut().find(|(l, _)| l == label) {
                 Some((_, sum)) => *sum += spent,

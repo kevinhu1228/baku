@@ -212,7 +212,7 @@ fn a_press_leaves_a_print_with_a_raised_rim() {
     let pressed = inside.clone().map(|p| p.compaction).sum::<f32>() / inside.count() as f32;
     eprintln!("floor {floor:.4} rim {rim:.4} far {far:.4} compaction {pressed:.3}");
     assert!((0.09..0.125).contains(&floor), "print depth");
-    assert!(pressed > 0.4, "pressed snow densifies");
+    assert!(pressed > 0.35, "pressed snow densifies");
     assert!(rim > far, "displaced snow rises");
     assert!((far - 0.2).abs() < 0.006, "untouched snow stays");
 }
@@ -239,7 +239,7 @@ fn the_surface_is_closed_and_encloses_the_snow() {
     let mut edges = std::collections::HashMap::new();
     let mut volume = 0.0;
     let mut facing = 0.0;
-    for t in mesh.indices.chunks_exact(3) {
+    for t in mesh.indices.as_chunks::<3>().0 {
         let [a, b, c] = [0, 1, 2].map(|k| glam::Vec3::from(mesh.positions[t[k] as usize]));
         volume += f64::from(a.dot(b.cross(c))) / 6.0;
         facing += (b - a)

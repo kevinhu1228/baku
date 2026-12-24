@@ -111,12 +111,13 @@ fn advance(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_index
     let m = materials[attr & 255u];
     if (awake) {
       if ((attr & FRESH) != 0u) {
-        v = sa.xyz;
+        v = sa.xyz / frame.unit.y;
         e = Sym(vec3(0.0), vec3(0.0));
       } else {
         let g = gather(p);
-        v = g.v;
-        c = g.c;
+        let scale = select(1.0, frame.carry.x, now.x == 0u);
+        v = g.v * scale;
+        c = g.c * scale;
       }
       e = strain_step(e, c);
       p += v;

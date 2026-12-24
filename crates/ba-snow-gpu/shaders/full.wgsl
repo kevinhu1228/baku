@@ -64,12 +64,20 @@ fn measure(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_index
   if (i >= atomicLoad(&counters[0]) || spot[i].x == NONE) { return; }
   let attr = bitcast<u32>(strain_b_in[i].w);
   let fresh = (attr & FRESH) != 0u;
-  let v = select(motion_in[i].xyz, strain_a_in[i].xyz * frame.unit.y, fresh);
+  let v = select(motion_in[i].xyz, strain_a_in[i].xyz, fresh);
   let speed = length(v);
+  let dense = max(bitcast<f32>(place_in[i].w), 0.0);
+  if (bitcast<f32>(atomicLoad(&counters[15])) < dense) { atomicMax(&counters[15], bitcast<u32>(dense)); }
   if (!fresh && speed <= frame.wake.x) { return; }
   let key = spot[i].x;
+  if (bitcast<f32>(atomicLoad(&counters[10])) < speed) { atomicMax(&counters[10], bitcast<u32>(speed)); }
+  // Slow motion keeps a block going but only brisk motion wakes its
+  // neighbours, or one tremor would keep a whole field awake.
+  if (!fresh && speed <= frame.carry.y) {
+    if (atomicLoad(&stir[key]) < stamp(2u)) { atomicMax(&stir[key], stamp(2u)); }
+    return;
+  }
   if (atomicLoad(&stir[key]) < stamp(3u)) { atomicMax(&stir[key], stamp(3u)); }
-  atomicMax(&counters[10], bitcast<u32>(speed));
   let path = v * frame.wake.y / frame.origin_dx.w;
   let steps = u32(ceil(length(path) / 3.0));
   let at = vec3<f32>(place_in[i].xyz) / FX;
@@ -101,11 +109,13 @@ fn classify(@builtin(global_invocation_id) id: vec3<u32>) {
   }
   if (moving) {
     atomicStore(&busy[key], frame.control.x);
+    atomicMax(&stir[key], stamp(3u));
+  } else if (level_of(key) == 2u) {
+    atomicStore(&busy[key], frame.control.x);
   } else {
     let seen = atomicLoad(&busy[key]);
-    moving = seen != 0u && frame.control.x - seen < frame.control.y;
+    if (seen != 0u && frame.control.x - seen < frame.control.y) { atomicMax(&stir[key], stamp(2u)); }
   }
-  if (moving) { atomicMax(&stir[key], stamp(3u)); }
 }
 
 fn spread(key: u32, level: u32) {
@@ -224,6 +234,7 @@ fn begin() {
   atomicStore(&counters[6], 0u);
   atomicStore(&counters[10], 0u);
   atomicStore(&counters[11], 0u);
+  atomicStore(&counters[15], 0u);
   args[0] = rows((atomicLoad(&counters[0]) + 255u) / 256u);
 }
 fn groups(n: u32, size: u32) -> vec4<u32> { return vec4((n + size - 1u) / size, 1u, 1u, 0u); }

@@ -19,6 +19,7 @@ struct Frame {
   unit: vec4<f32>,      // dt, dx/dt, adhesion pressure to node impulse, reference mass
   control: vec4<u32>,   // frame, quiet frames, collider mask words, grid block capacity
   wake: vec4<f32>,      // rest speed m/s, frame seconds, collider reach (cells), substeps
+  carry: vec4<f32>,     // stored grid velocity to this step length, waking speed m/s
 };
 
 struct Block {

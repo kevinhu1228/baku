@@ -181,13 +181,11 @@ impl SnowMaterial {
         self.youngs / (2.0 * (1.0 + self.poisson))
     }
 
-    /// Fastest elastic wave over every state between fresh snow and ice, m/s.
-    pub fn wave_speed(&self) -> f32 {
+    /// Elastic wave speed of snow compacted by up to `densest`, m/s.
+    pub fn wave_speed(&self, densest: f32) -> f32 {
         let modulus = self.bulk() + 4.0 / 3.0 * self.shear();
-        let gain = ((self.stiffening - 1.0) * self.stiff_limit())
-            .exp()
-            .max(1.0);
-        (modulus * gain / self.density).sqrt()
+        let gain = ((self.stiffening - 1.0) * densest.clamp(0.0, self.stiff_limit())).exp();
+        (modulus * gain.max(1.0) / self.density).sqrt()
     }
 
     pub fn validate(&self) -> SnowResult<()> {

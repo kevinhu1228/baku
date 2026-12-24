@@ -32,6 +32,7 @@ pub(crate) struct FrameUniform {
     pub unit: [f32; 4],
     pub control: [u32; 4],
     pub wake: [f32; 4],
+    pub carry: [f32; 4],
 }
 
 #[repr(C)]
@@ -162,6 +163,10 @@ pub struct SnowSolver {
     frame: u32,
     pub(crate) sorted: bool,
     max_speed: f32,
+    /// Highest log compaction anywhere; sets how stiff the snow really is.
+    densest: f32,
+    /// Step length the stored grid velocities are expressed in.
+    grid_dt: f32,
     pub(crate) stats: SnowStats,
     contact: Vec<ContactLoad>,
     pub(crate) mesh_capacity: crate::mesher::MeshCapacity,
@@ -254,6 +259,8 @@ impl SnowSolver {
             frame: 0,
             sorted: false,
             max_speed: 0.0,
+            densest: 0.0,
+            grid_dt: 0.0,
             stats: SnowStats::default(),
             contact: vec![ContactLoad::default(); config.colliders.len()],
             mesh_capacity: Default::default(),
@@ -563,7 +570,6 @@ impl SnowSolver {
                     capacity: u32::MAX.into(),
                 }
             })?;
-        let dt = self.dt();
         let cell = self.config.cell;
         let mut place = Vec::with_capacity(points.len());
         let mut a = Vec::with_capacity(points.len());
@@ -606,7 +612,7 @@ impl SnowSolver {
                 a.push([0.0, 0.0, load, p.damage]);
             } else {
                 attr |= 1 << 26;
-                let v = Vec3::from(p.velocity) * dt / cell;
+                let v = Vec3::from(p.velocity);
                 a.push([v.x, v.y, v.z, p.damage]);
             }
             b.push([0.0, 0.0, 0.0, f32::from_bits(attr)]);
@@ -646,6 +652,10 @@ impl SnowSolver {
             bytemuck::cast_slice(&b),
         );
         self.particles = total;
+        self.densest = points
+            .iter()
+            .map(|p| p.compaction)
+            .fold(self.densest, f32::max);
         q.write_buffer(&self.buffers[&Counters], 0, bytemuck::bytes_of(&total));
         self.sorted = false;
         self.stats.blocks = needed;
@@ -661,7 +671,7 @@ impl SnowSolver {
             .config
             .materials
             .iter()
-            .map(|m| m.wave_speed())
+            .map(|m| m.wave_speed(self.densest + 0.12))
             .fold(0.0, f32::max);
         (span * wave / (self.config.courant * self.config.cell))
             .ceil()
@@ -689,6 +699,16 @@ impl SnowSolver {
             unit: [dt, c.cell / dt, c.cell * dt * dt / reference, reference],
             control: [frame, c.rest_frames, self.mask_words(), self.grid_capacity],
             wake: [c.rest_speed, 1.0 / c.fps, 2.0, self.substeps() as f32],
+            carry: [
+                if self.grid_dt > 0.0 {
+                    dt / self.grid_dt
+                } else {
+                    1.0
+                },
+                c.rest_speed * 5.0,
+                0.0,
+                0.0,
+            ],
         }
     }
 
@@ -967,6 +987,7 @@ impl SnowSolver {
         s.escaped = c[8];
         s.max_speed = f32::from_bits(c[10]);
         self.max_speed = s.max_speed;
+        self.densest = f32::from_bits(c[15]);
         Ok(())
     }
 
@@ -1057,6 +1078,7 @@ impl SnowSolver {
             clock.resolve(&mut encoder);
         }
         let c = self.submit(encoder)?;
+        self.grid_dt = dt;
         if self.outgrown(&c)? {
             self.sort_all()?;
         } else {

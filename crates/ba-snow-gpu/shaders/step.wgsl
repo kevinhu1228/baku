@@ -16,7 +16,7 @@
 @group(0) @binding(15) var<storage, read_write> motion: array<vec4<f32>>;
 @group(1) @binding(0) var<uniform> now: vec4<u32>;
 
-const WIDTH: u32 = 128u;
+const WIDTH: u32 = 64u;
 const TILE: u32 = 512u;
 var<workgroup> tile: array<vec4<f32>, TILE>;
 var<workgroup> pour: array<array<atomic<i32>, 4>, TILE>;
@@ -34,6 +34,13 @@ fn load_tile(slot: u32, li: u32) {
     let g = near_in[slot * 27u + t.x];
     tile[i] = select(vec4(0.0), grid[min(g, frame.control.w - 1u) * 64u + t.y], g != NONE);
   }
+}
+
+fn pour_node(t: u32, q: vec4<i32>) {
+  atomicAdd(&pour[t][0], q.x);
+  atomicAdd(&pour[t][1], q.y);
+  atomicAdd(&pour[t][2], q.z);
+  atomicAdd(&pour[t][3], q.w);
 }
 
 struct Gather {
@@ -72,7 +79,7 @@ fn gather(p: vec3<f32>) -> Gather {
   return r;
 }
 
-@compute @workgroup_size(128)
+@compute @workgroup_size(64)
 fn advance(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_index) li: u32) {
   let slot = wg.x + wg.y * ROW;
   let block = blocks[slot];
@@ -84,7 +91,12 @@ fn advance(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_index
   let words = frame.control.z;
   var touching = 0u;
   for (var i = 0u; i < words; i++) { touching |= touch[slot * words + i]; }
-  for (var n = li; n < block.count; n += WIDTH) {
+  // Points are ordered by cell. A lane walks a run of them, sums what falls on
+  // the same 27 nodes in registers and pours it into the tile once.
+  let stride = (block.count + WIDTH - 1u) / WIDTH;
+  var held: array<vec4<i32>, 27>;
+  var held_at = NONE;
+  for (var n = li * stride; n < min((li + 1u) * stride, block.count); n++) {
     let id = block.start + n;
     let raw = place[id];
     let sa = strain_a[id];
@@ -145,6 +157,13 @@ fn advance(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_index
       mass * c[2] - push * vec3(flow.stress.o.y, flow.stress.o.z, flow.stress.d.z),
     );
     let start = mass * v - affine * f;
+    if (held_at != at) {
+      if (held_at != NONE) {
+        for (var t = 0u; t < 27u; t++) { pour_node(held_at + t % 3u + 8u * ((t / 3u) % 3u) + 64u * (t / 9u), held[t]); }
+      }
+      for (var t = 0u; t < 27u; t++) { held[t] = vec4(0); }
+      held_at = at;
+    }
     for (var k = 0u; k < 3u; k++) {
       let vz = start + affine[2] * f32(k);
       for (var j = 0u; j < 3u; j++) {
@@ -152,15 +171,13 @@ fn advance(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_index
         let wjk = w[j].y * w[k].z;
         for (var i = 0u; i < 3u; i++) {
           let weight = w[i].x * wjk;
-          let q = vec4<i32>(round(vec4((vy + affine[0] * f32(i)) * MOMENTUM_FX, mass * MASS_FX) * weight));
-          let t = at + i + 8u * j + 64u * k;
-          atomicAdd(&pour[t][0], q.x);
-          atomicAdd(&pour[t][1], q.y);
-          atomicAdd(&pour[t][2], q.z);
-          atomicAdd(&pour[t][3], q.w);
+          held[i + 3u * j + 9u * k] += vec4<i32>(round(vec4((vy + affine[0] * f32(i)) * MOMENTUM_FX, mass * MASS_FX) * weight));
         }
       }
     }
+  }
+  if (held_at != NONE) {
+    for (var t = 0u; t < 27u; t++) { pour_node(held_at + t % 3u + 8u * ((t / 3u) % 3u) + 64u * (t / 9u), held[t]); }
   }
   workgroupBarrier();
   for (var i = li; i < TILE; i += WIDTH) {
@@ -178,7 +195,7 @@ fn advance(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_index
 }
 
 // Particle velocities exist only for output and for deciding what may rest.
-@compute @workgroup_size(128)
+@compute @workgroup_size(64)
 fn observe(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_index) li: u32) {
   let slot = wg.x + wg.y * ROW;
   let block = blocks[slot];

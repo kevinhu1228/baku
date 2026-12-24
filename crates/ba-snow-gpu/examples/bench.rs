@@ -59,7 +59,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     })?;
     println!("particles {}", session.solver().stats().blocks);
     let mut sum = std::collections::BTreeMap::new();
-    let (mut sim, mut out) = (0.0, 0.0);
+    let (mut sim, mut out, mut work) = (0.0, 0.0, 0.0);
     let start = Instant::now();
     for f in 1..=frames {
         let t = Instant::now();
@@ -68,6 +68,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let frame = session.frame()?;
         let b = t.elapsed().as_secs_f64() * 1e3 - a;
         stats.timings = session.solver().stats().timings.clone();
+        work += f64::from(stats.substeps) * f64::from(stats.active);
         sim += a;
         out += b;
         for (l, ms) in &stats.timings {
@@ -97,6 +98,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         out / n,
         start.elapsed().as_secs_f64()
     );
+    println!("{:.3} ns per moving point and step", sim * 1e6 / work);
     for (l, ms) in sum {
         println!("  {l:<10} {:.3} ms/frame", ms / n);
     }

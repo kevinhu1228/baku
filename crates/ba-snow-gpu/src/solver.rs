@@ -8,7 +8,7 @@ use crate::{
     SnowConfig, SnowError, SnowParticle, SnowResult,
     gpu::{
         Access::{self, Read as R, Uniform as U, Write as W},
-        Clock, Kernel, dynamic_layout, storage,
+        Clock, Kernel, dynamic_layout, shader, storage,
     },
     sdf::MeshSdf,
 };
@@ -105,6 +105,7 @@ pub(crate) enum Slot {
     Sums,
     Touch,
     Tally,
+    Bins,
     Spot,
     Counters,
     Chunks,
@@ -424,6 +425,7 @@ impl SnowSolver {
         self.put(NearIn, "snow near", n * 27 * 4, Usage::empty())?;
         self.put(NearOut, "snow near", n * 27 * 4, Usage::empty())?;
         self.put(Tally, "snow tally", n * 12, Usage::empty())?;
+        self.put(Bins, "snow bins", n * 256, Usage::empty())?;
         self.put(
             Touch,
             "snow touch",
@@ -868,6 +870,7 @@ impl SnowSolver {
                 ("layout.plan", Once),
                 ("layout.number", Row(4)),
                 ("layout.count", Row(1)),
+                ("layout.scan_bins", Row(2)),
                 ("layout.scan_chunk", Row(6)),
                 ("layout.scan_top", Once),
                 ("layout.scan_block", Row(4)),
@@ -1233,7 +1236,8 @@ fn passes(ctx: &GpuContext, substep: &wgpu::BindGroupLayout) -> HashMap<&'static
     };
     let solids = |at: u32, poses: Slot| [(at, Shapes, R), (at + 1, poses, R), (at + 2, Lattice, R)];
 
-    let layout = ctx.create_shader(
+    let layout = shader(
+        ctx,
         "snow layout",
         &[COMMON, include_str!("../shaders/layout.wgsl"), COLLIDER].concat(),
     );
@@ -1244,6 +1248,7 @@ fn passes(ctx: &GpuContext, substep: &wgpu::BindGroupLayout) -> HashMap<&'static
     let tally = (9, Tally, W);
     let spot = (10, Spot, W);
     let counters = (11, Counters, W);
+    let bins = (22, Bins, W);
     let blocks = (12, Blocks, W);
     add("layout.begin", &layout, "begin", &[counters], false);
     add("layout.forget", &layout, "forget", &[f, pages, keys], false);
@@ -1265,7 +1270,7 @@ fn passes(ctx: &GpuContext, substep: &wgpu::BindGroupLayout) -> HashMap<&'static
         "layout.number",
         &layout,
         "number",
-        &[f, pages, keys, tally, counters],
+        &[f, pages, keys, tally, counters, bins],
         false,
     );
     add(
@@ -1280,7 +1285,15 @@ fn passes(ctx: &GpuContext, substep: &wgpu::BindGroupLayout) -> HashMap<&'static
             tally,
             spot,
             counters,
+            bins,
         ],
+        false,
+    );
+    add(
+        "layout.scan_bins",
+        &layout,
+        "scan_bins",
+        &[f, tally, counters, bins],
         false,
     );
     add(
@@ -1318,6 +1331,7 @@ fn passes(ctx: &GpuContext, substep: &wgpu::BindGroupLayout) -> HashMap<&'static
             spot,
             counters,
             blocks,
+            bins,
         ],
         false,
     );
@@ -1354,7 +1368,8 @@ fn passes(ctx: &GpuContext, substep: &wgpu::BindGroupLayout) -> HashMap<&'static
     slots.extend(solids(17, Poses));
     add("layout.reach", &layout, "reach", &slots, true);
 
-    let step = ctx.create_shader(
+    let step = shader(
+        ctx,
         "snow step",
         &[
             COMMON,
@@ -1400,7 +1415,8 @@ fn passes(ctx: &GpuContext, substep: &wgpu::BindGroupLayout) -> HashMap<&'static
         add(name, &step, "observe", &slots, false);
     }
 
-    let grid = ctx.create_shader(
+    let grid = shader(
+        ctx,
         "snow grid",
         &[COMMON, include_str!("../shaders/grid.wgsl"), COLLIDER].concat(),
     );
@@ -1416,7 +1432,8 @@ fn passes(ctx: &GpuContext, substep: &wgpu::BindGroupLayout) -> HashMap<&'static
     slots.extend(solids(11, Poses));
     add("grid.settle", &grid, "settle", &slots, true);
 
-    let full = ctx.create_shader(
+    let full = shader(
+        ctx,
         "snow rest",
         &[COMMON, include_str!("../shaders/full.wgsl"), COLLIDER].concat(),
     );
@@ -1538,7 +1555,8 @@ fn passes(ctx: &GpuContext, substep: &wgpu::BindGroupLayout) -> HashMap<&'static
         ],
         false,
     );
-    let mesh = ctx.create_shader(
+    let mesh = shader(
+        ctx,
         "snow mesh",
         &[COMMON, include_str!("../shaders/mesh.wgsl")].concat(),
     );

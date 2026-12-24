@@ -23,6 +23,7 @@
 @group(0) @binding(19) var<storage, read> lattice: array<f32>;
 @group(0) @binding(20) var<storage, read_write> chunks: array<u32>;
 @group(0) @binding(21) var<storage, read_write> args: array<vec4<u32>>;
+@group(0) @binding(22) var<storage, read_write> bins: array<atomic<u32>>; // per block and cell
 @group(1) @binding(0) var<uniform> now: vec4<u32>;
 
 const CLAIM: u32 = 0x80000000u;
@@ -55,6 +56,7 @@ fn number(@builtin(global_invocation_id) id: vec3<u32>) {
   atomicStore(&tally[i * 3u], 0u);
   atomicStore(&tally[i * 3u + 1u], 0u);
   atomicStore(&tally[i * 3u + 2u], 0u);
+  for (var c = 0u; c < 64u; c++) { atomicStore(&bins[i * 64u + c], 0u); }
 }
 
 @compute @workgroup_size(256)
@@ -63,7 +65,9 @@ fn count(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_index) 
   if (i >= atomicLoad(&counters[1])) { return; }
   let key = spot[i].x;
   let slot = atomicLoad(&pages[key]) - 1u;
-  spot[i] = vec2(slot, atomicAdd(&tally[slot * 3u], 1u));
+  let c = ((place_in[i].xyz - vec3(HALF_CELL)) >> vec3(18u)) & vec3(3u);
+  let bin = slot * 64u + c.x + 4u * c.y + 16u * c.z;
+  spot[i] = vec2(bin, atomicAdd(&bins[bin], 1u));
   let p = local_of(place_in[i].xyz, unpage(key, frame.pages.xyz));
   // Which neighbour blocks the stencil can reach before the next sort.
   let drift = frame.gravity.w;
@@ -79,6 +83,20 @@ fn count(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_index) 
 }
 
 var<workgroup> lane: array<u32, 256>;
+@compute @workgroup_size(64)
+fn scan_bins(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_index) li: u32) {
+  let slot = wg.x + wg.y * ROW;
+  let own = atomicLoad(&bins[slot * 64u + li]);
+  lane[li] = own;
+  workgroupBarrier();
+  for (var s = 1u; s < 64u; s = s << 1u) {
+    if ((li & s) != 0u) { lane[li] += lane[(li & ~(2u * s - 1u)) + s - 1u]; }
+    workgroupBarrier();
+  }
+  if (slot >= min(atomicLoad(&counters[2]), grid_capacity())) { return; }
+  atomicStore(&bins[slot * 64u + li], lane[li] - own);
+  if (li == 63u) { atomicStore(&tally[slot * 3u], lane[63]); }
+}
 @compute @workgroup_size(256)
 fn scan_chunk(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_index) li: u32) {
   let i = wg.x * 256u + li;
@@ -116,7 +134,7 @@ fn move_particles(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocatio
   let i = (wg.x + wg.y * ROW) * 256u + li;
   if (i >= atomicLoad(&counters[1])) { return; }
   let s = spot[i];
-  let to = blocks[s.x].start + s.y;
+  let to = blocks[s.x / 64u].start + atomicLoad(&bins[s.x]) + s.y;
   place_out[to] = place_in[i];
   strain_a_out[to] = strain_a_in[i];
   strain_b_out[to] = strain_b_in[i];

@@ -5,7 +5,7 @@ use wgpu::{Buffer, BufferUsages as Usage};
 
 use crate::{
     AirborneSnow, SnowError, SnowResult, SnowSolver,
-    gpu::{Access, Kernel, storage},
+    gpu::{Access, Kernel, shader, storage},
     solver::{COLLIDER, COMMON, Slot},
     wind::Wind,
 };
@@ -198,7 +198,7 @@ impl AirField {
             COLLIDER,
         ]
         .concat();
-        let module = ctx.create_shader("snow air", &source);
+        let module = shader(ctx, "snow air", &source);
         let kernels = ["seed_flakes", "flakes", "shed", "grains", "keep", "finish"]
             .map(|entry| Kernel::new(ctx, &module, entry, &bindings(entry), None))
             .into();

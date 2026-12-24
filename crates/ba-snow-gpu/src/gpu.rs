@@ -99,6 +99,24 @@ impl Kernel {
     }
 }
 
+/// The solver's own shaders index only buffers they sized, so the generated
+/// bounds checks and loop guards are left out of optimised builds.
+pub(crate) fn shader(ctx: &GpuContext, label: &str, source: &str) -> wgpu::ShaderModule {
+    if cfg!(debug_assertions) {
+        return ctx.create_shader(label, source);
+    }
+    let descriptor = wgpu::ShaderModuleDescriptor {
+        label: Some(label),
+        source: wgpu::ShaderSource::Wgsl(source.into()),
+    };
+    // SAFETY: every index is derived from counts that the passes clamp to the
+    // capacity of the buffer they address, and every loop is bounded by them.
+    unsafe {
+        ctx.device
+            .create_shader_module_trusted(descriptor, wgpu::ShaderRuntimeChecks::unchecked())
+    }
+}
+
 pub(crate) fn storage(
     ctx: &GpuContext,
     label: &'static str,

@@ -53,10 +53,7 @@ impl Asset {
         pole: Option<Vec3>,
         iterations: u32,
     ) -> super::Result<Vec<(String, Quat)>> {
-        let rigs = self
-            .rigs
-            .lock()
-            .map_err(|_| engine("rig table poisoned"))?;
+        let rigs = self.rigs.lock().map_err(|_| engine("rig table poisoned"))?;
         for p in rigs.iter() {
             let pose = p.rig.rig().pose();
             let Some(&end_idx) = pose.names().get(end_bone) else {
@@ -82,20 +79,31 @@ impl Asset {
                 .collect();
             pts.push(Vec3::from(arm.bones[end_idx].tail));
             let rest_pts = pts.clone();
-            let lens: Vec<f32> = pts.windows(2).map(|w| (w[1] - w[0]).length().max(1e-5)).collect();
+            let lens: Vec<f32> = pts
+                .windows(2)
+                .map(|w| (w[1] - w[0]).length().max(1e-5))
+                .collect();
             let root = pts[0];
             let n = pts.len();
             for _ in 0..iterations.max(1) {
                 pts[n - 1] = target;
                 for i in (0..n - 1).rev() {
                     let d = (pts[i] - pts[i + 1]).normalize_or_zero();
-                    let dir = if d.length_squared() > 1e-8 { d } else { Vec3::Y };
+                    let dir = if d.length_squared() > 1e-8 {
+                        d
+                    } else {
+                        Vec3::Y
+                    };
                     pts[i] = pts[i + 1] + dir * lens[i];
                 }
                 pts[0] = root;
                 for i in 0..n - 1 {
                     let d = (pts[i + 1] - pts[i]).normalize_or_zero();
-                    let dir = if d.length_squared() > 1e-8 { d } else { Vec3::Y };
+                    let dir = if d.length_squared() > 1e-8 {
+                        d
+                    } else {
+                        Vec3::Y
+                    };
                     pts[i + 1] = pts[i] + dir * lens[i];
                 }
                 if let Some(pole_pt) = pole
@@ -123,11 +131,12 @@ impl Asset {
                 let rest_dir = (rest_pts[ci + 1] - rest_pts[ci]).normalize_or_zero();
                 let solved_dir = (pts[ci + 1] - pts[ci]).normalize_or_zero();
                 let local_rest = acc_rot * rest_dir;
-                let delta = if local_rest.length_squared() > 1e-6 && solved_dir.length_squared() > 1e-6 {
-                    Quat::from_rotation_arc(local_rest, solved_dir)
-                } else {
-                    Quat::IDENTITY
-                };
+                let delta =
+                    if local_rest.length_squared() > 1e-6 && solved_dir.length_squared() > 1e-6 {
+                        Quat::from_rotation_arc(local_rest, solved_dir)
+                    } else {
+                        Quat::IDENTITY
+                    };
                 acc_rot = (delta * acc_rot).normalize();
                 out.push((arm.bones[bone_idx].name.clone(), delta.normalize()));
             }
@@ -136,10 +145,10 @@ impl Asset {
         Ok(Vec::new())
     }
     fn joint(&self, name: &str) -> bool {
-        self.rigs
-            .lock()
-            .is_ok_and(|rigs| rigs.iter().any(|p| p.rig.rig().pose().names().contains_key(name)))
-            || self.glb.as_ref().is_some_and(|g| g.joint(name))
+        self.rigs.lock().is_ok_and(|rigs| {
+            rigs.iter()
+                .any(|p| p.rig.rig().pose().names().contains_key(name))
+        }) || self.glb.as_ref().is_some_and(|g| g.joint(name))
     }
     pub fn sample(&mut self, scene: &mut Scene, frame: u32) -> anyhow::Result<()> {
         let meshes = &mut scene.meshes[self.first..self.first + self.names.len()];

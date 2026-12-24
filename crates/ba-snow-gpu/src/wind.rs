@@ -1,4 +1,3 @@
-#![allow(dead_code)]
 //! Coarse GPU incompressible wind around moving solids.
 use std::num::NonZeroU64;
 use std::sync::Arc;
@@ -12,13 +11,12 @@ use crate::{
     air::WindConfig,
     gpu::{
         Access::{self, Read as R, Uniform as U, Write as W},
-        Kernel, dynamic_layout, storage,
+        Kernel, dynamic_layout, shader, storage,
     },
+    solver::{COLLIDER, COMMON, Slot},
 };
 use ba_fluid_gpu::gpu_context::GpuContext;
 
-const COMMON: &str = include_str!("../shaders/common.wgsl");
-const COLLIDER: &str = include_str!("../shaders/collider.wgsl");
 const WIND: &str = include_str!("../shaders/wind.wgsl");
 const STEP_STRIDE: u64 = 256;
 const SUBSTEPS: u32 = 2;
@@ -149,15 +147,6 @@ pub(crate) struct WindGrid {
     pub eddy: [f32; 4],
 }
 
-#[repr(C)]
-#[derive(Clone, Copy, Pod, Zeroable)]
-struct WindPose {
-    rotation: [f32; 4],
-    origin: [f32; 4],
-    linear: [f32; 4],
-    angular: [f32; 4],
-}
-
 struct Kernels {
     init: Kernel,
     voxelise: Kernel,
@@ -191,29 +180,12 @@ pub(crate) struct Wind {
     pressure: Buffer,
     divergence: Buffer,
     mask: Buffer,
-    fallback_poses: Option<Buffer>,
-    pose_rows: usize,
-    solver_substeps: u32,
     gust: f32,
     step_uniform: Buffer,
     step_group: BindGroup,
     dyn_layout: wgpu::BindGroupLayout,
     kernels: Kernels,
-    groups: Groups,
     started: bool,
-}
-
-fn snow_substeps(c: &crate::SnowConfig) -> u32 {
-    if c.substeps > 0 {
-        return c.substeps;
-    }
-    let span = 1.0 / c.fps;
-    let wave = c
-        .materials
-        .iter()
-        .map(|m| m.wave_speed())
-        .fold(0.0, f32::max);
-    (span * wave / (c.courant * c.cell)).ceil().max(1.0) as u32
 }
 
 fn step_group_layout(
@@ -233,37 +205,6 @@ fn step_group_layout(
             }),
         }],
     })
-}
-
-fn pose_data(solver: &SnowSolver, frame: u32, rows: u32) -> Vec<WindPose> {
-    let c = solver.config();
-    let frame_dt = 1.0 / c.fps;
-    let mut out = Vec::with_capacity(rows as usize * c.colliders.len().max(1));
-    for s in 0..rows {
-        let t = f64::from(frame) - 1.0 + f64::from(s + 1) / f64::from(rows);
-        for col in &c.colliders {
-            let mut pose = WindPose::zeroed();
-            if !col.solid.enabled {
-                pose.rotation = [0.0, 0.0, 0.0, 1.0];
-                pose.origin = [1.0e9, 1.0e9, 1.0e9, 0.0];
-                out.push(pose);
-                continue;
-            }
-            let p = col.pose(t, frame_dt);
-            let centre = p.pivot + p.translation;
-            pose.rotation = p.rotation.to_array();
-            pose.origin = (centre - p.rotation * p.pivot).extend(0.0).to_array();
-            pose.linear = (p.linear_velocity - p.angular_velocity.cross(centre))
-                .extend(col.friction)
-                .to_array();
-            pose.angular = p.angular_velocity.extend(col.adhesion).to_array();
-            out.push(pose);
-        }
-    }
-    if out.is_empty() {
-        out.push(WindPose::zeroed());
-    }
-    out
 }
 
 impl Wind {
@@ -338,36 +279,8 @@ impl Wind {
         let divergence = storage(&ctx, "snow wind divergence", total * 4, Usage::empty())?;
         let mask = storage(&ctx, "snow wind mask", total * 4, Usage::empty())?;
 
-        let colliders = sc.colliders.len();
-        let solver_substeps = snow_substeps(sc);
-        let pose_rows = solver_substeps as usize * colliders.max(1);
-        let fallback_poses = if solver.buffer(crate::solver::Slot::Poses).is_some() {
-            None
-        } else {
-            Some(storage(
-                &ctx,
-                "snow wind poses",
-                pose_rows as u64 * size_of::<WindPose>() as u64,
-                Usage::empty(),
-            )?)
-        };
-
-        let now = solver
-            .buffer(crate::solver::Slot::Now)
-            .ok_or_else(|| SnowError::InvalidConfig("snow solver has no frame uniform".into()))?;
-        let shapes = solver
-            .buffer(crate::solver::Slot::Shapes)
-            .ok_or_else(|| SnowError::InvalidConfig("snow solver has no shapes".into()))?;
-        let lattice = solver
-            .buffer(crate::solver::Slot::Lattice)
-            .ok_or_else(|| SnowError::InvalidConfig("snow solver has no lattice".into()))?;
-        let mut f = crate::solver::FrameUniform::zeroed();
-        f.pages[3] = colliders as u32;
-        f.wake[3] = solver_substeps as f32;
-        ctx.queue.write_buffer(now, 0, bytemuck::bytes_of(&f));
-
         let dyn_layout = dynamic_layout(&ctx);
-        let module = ctx.create_shader("snow wind", &[COMMON, COLLIDER, WIND].concat());
+        let module = shader(&ctx, "snow wind", &[COMMON, COLLIDER, WIND].concat());
         let kernel = |entry: &str, bindings: &[(u32, Access)]| {
             Kernel::new(&ctx, &module, entry, bindings, Some(&dyn_layout))
         };
@@ -393,69 +306,6 @@ impl Wind {
         });
         let step_group = step_group_layout(&ctx, &dyn_layout, &step_uniform);
 
-        let poses = match &fallback_poses {
-            Some(b) => b,
-            None => solver
-                .buffer(crate::solver::Slot::Poses)
-                .ok_or_else(|| SnowError::InvalidConfig("snow solver has no poses".into()))?,
-        };
-        let groups = Groups {
-            init: kernels.init.bind(&ctx, &[(0, &grid), (2, &fields[0])]),
-            voxelise: kernels.voxelise.bind(
-                &ctx,
-                &[
-                    (0, &grid),
-                    (3, &solid),
-                    (8, now),
-                    (9, shapes),
-                    (10, poses),
-                    (11, lattice),
-                ],
-            ),
-            advect_forward: kernels.advect_forward.bind(
-                &ctx,
-                &[
-                    (0, &grid),
-                    (1, &fields[0]),
-                    (2, &scratch),
-                    (3, &solid),
-                    (4, &scratch),
-                ],
-            ),
-            advect_correct: kernels.advect_correct.bind(
-                &ctx,
-                &[
-                    (0, &grid),
-                    (1, &fields[0]),
-                    (2, &fields[1]),
-                    (3, &solid),
-                    (4, &scratch),
-                ],
-            ),
-            diverge: kernels.diverge.bind(
-                &ctx,
-                &[(0, &grid), (1, &fields[1]), (6, &divergence), (7, &mask)],
-            ),
-            pressure_red: kernels.pressure_red.bind(
-                &ctx,
-                &[(0, &grid), (5, &pressure), (6, &divergence), (7, &mask)],
-            ),
-            pressure_black: kernels.pressure_black.bind(
-                &ctx,
-                &[(0, &grid), (5, &pressure), (6, &divergence), (7, &mask)],
-            ),
-            project: kernels.project.bind(
-                &ctx,
-                &[
-                    (0, &grid),
-                    (1, &fields[1]),
-                    (2, &fields[0]),
-                    (3, &solid),
-                    (5, &pressure),
-                ],
-            ),
-        };
-
         let data = WindGrid {
             dims: [dims[0], dims[1], dims[2], 0],
             origin_cell: [lo.x, lo.y, lo.z, cell],
@@ -475,37 +325,23 @@ impl Wind {
             pressure,
             divergence,
             mask,
-            fallback_poses,
-            pose_rows,
-            solver_substeps,
             gust: cfg.gust,
             step_uniform,
             step_group,
             dyn_layout,
             kernels,
-            groups,
             started: false,
         })
     }
 
-    fn rebuild(&mut self, solver: &SnowSolver) -> SnowResult<()> {
-        let poses = match &self.fallback_poses {
-            Some(b) => b,
-            None => solver
-                .buffer(crate::solver::Slot::Poses)
-                .ok_or_else(|| SnowError::InvalidConfig("snow solver has no poses".into()))?,
-        };
-        let now = solver
-            .buffer(crate::solver::Slot::Now)
-            .ok_or_else(|| SnowError::InvalidConfig("snow solver has no frame uniform".into()))?;
-        let shapes = solver
-            .buffer(crate::solver::Slot::Shapes)
-            .ok_or_else(|| SnowError::InvalidConfig("snow solver has no shapes".into()))?;
-        let lattice = solver
-            .buffer(crate::solver::Slot::Lattice)
-            .ok_or_else(|| SnowError::InvalidConfig("snow solver has no lattice".into()))?;
+    /// The solver may have moved its buffers since the last frame.
+    fn groups(&self, solver: &SnowSolver) -> Groups {
+        let now = solver.buffer(Slot::Now);
+        let shapes = solver.buffer(Slot::Shapes);
+        let poses = solver.buffer(Slot::Poses);
+        let lattice = solver.buffer(Slot::Lattice);
         let ctx = &self.ctx;
-        self.groups = Groups {
+        Groups {
             init: self
                 .kernels
                 .init
@@ -578,8 +414,7 @@ impl Wind {
                     (5, &self.pressure),
                 ],
             ),
-        };
-        Ok(())
+        }
     }
 
     fn write_steps(&mut self, rows: &[[f32; 4]]) {
@@ -609,29 +444,8 @@ impl Wind {
         encoder: &mut wgpu::CommandEncoder,
         frame: u32,
     ) -> SnowResult<()> {
-        let solver_poses = solver.buffer(crate::solver::Slot::Poses).is_some();
-        let want_fallback = !solver_poses;
-        if want_fallback != self.fallback_poses.is_some() {
-            if want_fallback {
-                let bytes = self.pose_rows as u64 * size_of::<WindPose>() as u64;
-                self.fallback_poses = Some(storage(
-                    &self.ctx,
-                    "snow wind poses",
-                    bytes,
-                    Usage::empty(),
-                )?);
-            } else {
-                self.fallback_poses = None;
-            }
-            self.rebuild(solver)?;
-        }
-        if let Some(poses) = &self.fallback_poses {
-            let table = pose_data(solver, frame, self.solver_substeps);
-            self.ctx
-                .queue
-                .write_buffer(poses, 0, bytemuck::cast_slice(&table));
-        }
-
+        let bound = self.groups(solver);
+        let solver_substeps = solver.substeps();
         let fps = solver.config().fps;
         let dframe = 1.0 / fps;
         let dt = dframe / SUBSTEPS as f32;
@@ -648,9 +462,9 @@ impl Wind {
         }
         for s in 0..SUBSTEPS {
             let t = t0 + s as f32 * dt;
-            let sp = if self.solver_substeps > 1 {
-                let k = (u64::from(s + 1) * u64::from(self.solver_substeps)) / n;
-                k.saturating_sub(1).min(u64::from(self.solver_substeps - 1)) as f32
+            let sp = if solver_substeps > 1 {
+                let k = (u64::from(s + 1) * u64::from(solver_substeps)) / n;
+                k.saturating_sub(1).min(u64::from(solver_substeps - 1)) as f32
             } else {
                 0.0
             };
@@ -679,7 +493,7 @@ impl Wind {
                 timestamp_writes: None,
             });
             pass.set_bind_group(1, &self.step_group, &[0]);
-            dispatch(&mut pass, &self.kernels.init, &self.groups.init, groups);
+            dispatch(&mut pass, &self.kernels.init, &bound.init, groups);
         }
         for (row, _) in rows.iter().enumerate() {
             let offset = row as u32 * STEP_STRIDE as u32;
@@ -689,50 +503,35 @@ impl Wind {
                     timestamp_writes: None,
                 });
                 pass.set_bind_group(1, &self.step_group, &[offset]);
-                dispatch(
-                    &mut pass,
-                    &self.kernels.voxelise,
-                    &self.groups.voxelise,
-                    groups,
-                );
+                dispatch(&mut pass, &self.kernels.voxelise, &bound.voxelise, groups);
                 dispatch(
                     &mut pass,
                     &self.kernels.advect_forward,
-                    &self.groups.advect_forward,
+                    &bound.advect_forward,
                     groups,
                 );
                 dispatch(
                     &mut pass,
                     &self.kernels.advect_correct,
-                    &self.groups.advect_correct,
+                    &bound.advect_correct,
                     groups,
                 );
-                dispatch(
-                    &mut pass,
-                    &self.kernels.diverge,
-                    &self.groups.diverge,
-                    groups,
-                );
+                dispatch(&mut pass, &self.kernels.diverge, &bound.diverge, groups);
                 for _ in 0..PRESSURE_ITERATIONS {
                     dispatch(
                         &mut pass,
                         &self.kernels.pressure_red,
-                        &self.groups.pressure_red,
+                        &bound.pressure_red,
                         groups,
                     );
                     dispatch(
                         &mut pass,
                         &self.kernels.pressure_black,
-                        &self.groups.pressure_black,
+                        &bound.pressure_black,
                         groups,
                     );
                 }
-                dispatch(
-                    &mut pass,
-                    &self.kernels.project,
-                    &self.groups.project,
-                    groups,
-                );
+                dispatch(&mut pass, &self.kernels.project, &bound.project, groups);
             }
         }
         self.started = true;

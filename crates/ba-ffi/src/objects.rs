@@ -279,7 +279,10 @@ pub unsafe extern "C" fn ba_mesh_set_attribute(
         let geo = &film::mesh(d, id)?.geometry;
         let derived_edges: Vec<[u32; 2]> = if domain == 3 {
             if !geo.edges.is_empty() {
-                geo.edges.iter().map(|&[a, b]| [a as u32, b as u32]).collect()
+                geo.edges
+                    .iter()
+                    .map(|&[a, b]| [a as u32, b as u32])
+                    .collect()
             } else {
                 let mut seen = std::collections::BTreeSet::new();
                 let mut out = Vec::new();
@@ -363,10 +366,7 @@ pub unsafe extern "C" fn ba_mesh_set_attribute(
             }
             true
         };
-        d.film
-            .objects
-            .attrs
-            .insert((id, name), (is_corner, values));
+        d.film.objects.attrs.insert((id, name), (is_corner, values));
         Ok(())
     })
 }

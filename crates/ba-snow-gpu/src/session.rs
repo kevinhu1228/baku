@@ -152,7 +152,7 @@ impl SnowSession {
         for volume in &config.volumes {
             solver.add(&volume.sample(spacing)?, volume.at_rest)?;
         }
-        let air = AirField::new(&solver, config.wind, config.fall, config.powder)?;
+        let air = AirField::new(&mut solver, config.wind, config.fall, config.powder)?;
         Ok(Self {
             config,
             solver,

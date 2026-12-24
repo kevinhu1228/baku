@@ -140,7 +140,7 @@ fn check(ok: bool, what: &str) -> SnowResult<()> {
 
 impl AirField {
     pub fn new(
-        solver: &SnowSolver,
+        solver: &mut SnowSolver,
         wind: Option<WindConfig>,
         fall: Option<SnowfallConfig>,
         powder: Option<PowderConfig>,
@@ -178,6 +178,7 @@ impl AirField {
                 "grain radii must be positive and ordered",
             )?;
         }
+        solver.prepare_air(0)?;
         let ctx = &solver.ctx;
         let wind = Wind::new(
             solver,

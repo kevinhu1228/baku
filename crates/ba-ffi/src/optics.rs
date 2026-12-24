@@ -202,7 +202,12 @@ fn build_body_graph(d: &mut Document, l: &Look) -> Result<MaterialGraph> {
         && let Some(tc) = tex_coord
     {
         let cn = shader::add(&mut g, "noise_texture")?;
-        shader::set(&mut g, cn, "scale", F32(1.0 / l.coat_ripple_scale.max(1e-5)))?;
+        shader::set(
+            &mut g,
+            cn,
+            "scale",
+            F32(1.0 / l.coat_ripple_scale.max(1e-5)),
+        )?;
         shader::set(&mut g, cn, "detail", F32(1.0))?;
         shader::set(&mut g, cn, "dimensions", Enum("3D".into()))?;
         shader::link(&mut g, tc, "object", cn, "vector")?;
@@ -336,18 +341,8 @@ fn build_body_graph(d: &mut Document, l: &Look) -> Result<MaterialGraph> {
         shader::set(&mut g, sss_map, "clamp", Bool(true))?;
         shader::set(&mut g, sss_map, "from_min", F32(0.0))?;
         shader::set(&mut g, sss_map, "from_max", F32(1.0))?;
-        shader::set(
-            &mut g,
-            sss_map,
-            "to_min",
-            F32(l.subsurface_scale_m * 0.68),
-        )?;
-        shader::set(
-            &mut g,
-            sss_map,
-            "to_max",
-            F32(l.subsurface_scale_m * 1.22),
-        )?;
+        shader::set(&mut g, sss_map, "to_min", F32(l.subsurface_scale_m * 0.68))?;
+        shader::set(&mut g, sss_map, "to_max", F32(l.subsurface_scale_m * 1.22))?;
         shader::link(&mut g, pigment, "result", sss_map, "value")?;
         shader::link(&mut g, sss_map, "result", 1, "subsurface_scale")?;
     }
@@ -358,8 +353,7 @@ fn build_body_graph(d: &mut Document, l: &Look) -> Result<MaterialGraph> {
         &mut d.textures.assets,
         l.volume_absorption_color
             .map(|c| (1.0 - c) * l.volume_absorption_density),
-        l.volume_scatter_color
-            .map(|c| c * l.volume_scatter_density),
+        l.volume_scatter_color.map(|c| c * l.volume_scatter_density),
         l.volume_anisotropy,
     )
     .map_err(engine)?;
@@ -662,14 +656,23 @@ mod tests {
         assert!(body.nodes.values().any(|n| n.ty == "add_closure"));
         assert!(body.nodes.values().any(|n| n.ty == "mix_closure"));
         assert_eq!(
-            body.nodes.values().filter(|n| n.ty == "principled_bsdf").count(),
+            body.nodes
+                .values()
+                .filter(|n| n.ty == "principled_bsdf")
+                .count(),
             2
         );
         assert_eq!(
             body.nodes[&1].params.get("subsurface_method"),
             Some(&Enum("random_walk".into()))
         );
-        assert!(body.nodes.values().filter(|n| n.ty == "noise_texture").count() >= 4);
+        assert!(
+            body.nodes
+                .values()
+                .filter(|n| n.ty == "noise_texture")
+                .count()
+                >= 4
+        );
         assert!(body.nodes.values().filter(|n| n.ty == "bump").count() >= 2);
         assert!(body.nodes.values().any(|n| n.ty == "rgb_ramp"));
         assert!(!d.textures.arrays.is_empty());

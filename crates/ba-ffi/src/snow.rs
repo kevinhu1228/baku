@@ -9,7 +9,9 @@ use ba_fluid_gpu::{
 use ba_snow_gpu::{
     AirKind, AirborneSnow, Cover, PowderConfig, SnowCollider, SnowConfig, SnowFrame, SnowMaterial,
     SnowSceneConfig, SnowSession, SnowStats as CoreStats, SnowfallConfig, Surface, Volume,
-    VolumeShape, WindConfig, cache, cover::CoverConfig,
+    VolumeShape, WindConfig, cache,
+    cover::CoverConfig,
+    crystal::{self, Mist},
 };
 use glam::{Quat, Vec3};
 use std::path::PathBuf;
@@ -382,6 +384,53 @@ const _: () = {
     assert!(size_of::<BaSnowStats>() == 44);
 };
 
+fn mist_frame(mist: &Mist) -> GasVolumeFrame {
+    let [nx, ny, nz] = mist.dims;
+    let mut active_bricks = Vec::new();
+    if mist.cell > 0.0 && nx > 0 && ny > 0 && nz > 0 {
+        let brick = ba_fluid_gpu::config::BRICK_DIM;
+        let bx = nx.div_ceil(brick);
+        let by = ny.div_ceil(brick);
+        let bz = nz.div_ceil(brick);
+        for z in 0..bz {
+            for y in 0..by {
+                for x in 0..bx {
+                    let mut data = GasBrickData::new([x, y, z], 0.0);
+                    let mut any = false;
+                    for lz in 0..brick {
+                        for ly in 0..brick {
+                            for lx in 0..brick {
+                                let (gx, gy, gz) = (x * brick + lx, y * brick + ly, z * brick + lz);
+                                if gx < nx && gy < ny && gz < nz {
+                                    let idx = ((gz * ny + gy) * nx + gx) as usize;
+                                    let value = mist.density.get(idx).copied().unwrap_or(0.0);
+                                    if value != 0.0 {
+                                        any = true;
+                                    }
+                                    data.density[GasBrickData::voxel_index(lx, ly, lz)] = value;
+                                }
+                            }
+                        }
+                    }
+                    if any {
+                        active_bricks.push(data);
+                    }
+                }
+            }
+        }
+    }
+    GasVolumeFrame {
+        frame: 0,
+        resolution: mist.dims,
+        domain_min: mist.origin,
+        voxel_size: mist.cell,
+        active_bricks,
+        total_density: 0.0,
+        max_temp_k: 0.0,
+        step_ms: 0.0,
+    }
+}
+
 struct ConfigHasher(blake3::Hasher);
 
 impl ConfigHasher {
@@ -460,12 +509,9 @@ fn hash_surface(h: &mut ConfigHasher, s: &Surface) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn hash_scene_config(
-    config: &SnowSceneConfig,
-    look: &BaSnowLook,
-    last_frame: u32,
-) -> anyhow::Result<ConfigHasher> {
+fn hash_scene_config(config: &SnowSceneConfig) -> anyhow::Result<ConfigHasher> {
     let mut h = ConfigHasher::new();
+    h.0.update(&ba_snow_gpu::revision());
     let c = &config.solver;
     h.f32(c.cell);
     h.f32(c.fps);
@@ -477,7 +523,6 @@ fn hash_scene_config(
     h.f32(c.rest_speed);
     h.u32(c.rest_frames);
     h.bool(c.measure_contact);
-    h.u32(last_frame);
     h.u32(c.materials.len() as u32);
     for m in &c.materials {
         for v in [
@@ -653,12 +698,6 @@ fn hash_scene_config(
         }
         None => h.bool(false),
     }
-    h.u32(look.snow_material);
-    h.u32(look.flake_material);
-    h.u32(look.powder_material);
-    h.u32(look.show_powder_mesh);
-    h.f32(look.mist_density);
-    h.f32(look.mist_cell);
     Ok(h)
 }
 
@@ -1103,7 +1142,7 @@ impl Source {
         let look = self.look;
         let fps = self.fps;
         let eye = sample.scene.camera.location;
-        let pixel_angle = 36.0 / (sample.scene.lens.max(1.0) * 1920.0);
+        let pixel_angle = 36.0 / (sample.scene.lens.max(1.0) * 1280.0);
         type Attribute = (&'static str, Vec<[f32; 4]>);
         type AddMesh<'a> = dyn FnMut(
                 &str,
@@ -1187,7 +1226,7 @@ impl Source {
             if air.is_empty() {
                 return Ok(());
             }
-            let mesh = crystal::mesh(air, &eye, pixel_angle);
+            let mesh = crystal::mesh(air, Some(eye), pixel_angle)?;
             if mesh.indices.is_empty() {
                 return Ok(());
             }
@@ -1211,9 +1250,8 @@ impl Source {
         }
 
         if look.mist_density > 0.0 && !snow.air.is_empty() {
-            let grid = crystal::density_grid(&snow.air, look.mist_cell);
-            if !grid.density.is_empty() {
-                let frame = crystal::mist_frame(&grid);
+            if let Some(grid) = crystal::density_grid(&snow.air, look.mist_cell)? {
+                let frame = mist_frame(&grid);
                 if !frame.is_empty() {
                     let bytes = vdb_writer::write_vdb_bytes(&frame, false)
                         .map_err(|e| anyhow::anyhow!(e))?;
@@ -1410,7 +1448,7 @@ pub unsafe extern "C" fn ba_scene_snow(
             .solver
             .validate()
             .map_err(|e| invalid(&e.to_string()))?;
-        let hash = hash_scene_config(&scene_config, &look_raw, c.last_frame).map_err(engine)?;
+        let hash = hash_scene_config(&scene_config).map_err(engine)?;
         let config_hash = hash.finish();
         let cache = if cache_dir.is_null() {
             None

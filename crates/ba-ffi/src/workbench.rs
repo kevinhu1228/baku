@@ -110,7 +110,9 @@ pub(crate) fn format_frame_pattern(pattern: &str, frame: u32) -> Result<String> 
         || pattern.contains("..")
         || pattern.contains('\0')
     {
-        return Err(invalid("frame pattern must be a plain filename without path separators"));
+        return Err(invalid(
+            "frame pattern must be a plain filename without path separators",
+        ));
     }
     if let Some(pos) = pattern.find('%') {
         let rest = &pattern[pos + 1..];
@@ -170,10 +172,16 @@ pub(crate) fn format_frame_pattern(pattern: &str, frame: u32) -> Result<String> 
                 .map_err(|_| invalid("invalid {frame:0N} width"))?;
             format!("{frame:0width$}")
         } else {
-            return Err(invalid("unsupported {frame} format (use {frame} or {frame:04})"));
+            return Err(invalid(
+                "unsupported {frame} format (use {frame} or {frame:04})",
+            ));
         };
         let end = start + 6 + close + 1;
-        return Ok(format!("{}{formatted}{}", &pattern[..start], &pattern[end..]));
+        return Ok(format!(
+            "{}{formatted}{}",
+            &pattern[..start],
+            &pattern[end..]
+        ));
     }
     Ok(pattern.to_owned())
 }
@@ -202,7 +210,9 @@ fn default_pattern(format: u32) -> Result<&'static str> {
     match format {
         BA_SEQ_PNG => Ok("frame_%04d.png"),
         BA_SEQ_EXR => Ok("frame_%04d.exr"),
-        _ => Err(invalid("unknown sequence format (expected BA_SEQ_PNG or BA_SEQ_EXR)")),
+        _ => Err(invalid(
+            "unknown sequence format (expected BA_SEQ_PNG or BA_SEQ_EXR)",
+        )),
     }
 }
 
@@ -474,7 +484,11 @@ pub unsafe extern "C" fn ba_scene_render_sequence(
     boundary(|| {
         let cfg = unsafe { pointer(film.cast_mut())?.read() };
         let opts = unsafe { pointer(options.cast_mut())?.read() };
-        if opts.format > BA_SEQ_EXR || opts.overwrite > 1 || opts.denoise > 1 || opts.log_progress > 1 {
+        if opts.format > BA_SEQ_EXR
+            || opts.overwrite > 1
+            || opts.denoise > 1
+            || opts.log_progress > 1
+        {
             return Err(invalid("invalid sequence option flag"));
         }
         let dev = unsafe { text(device)? };
@@ -773,9 +787,18 @@ mod tests {
 
     #[test]
     fn frame_pattern_formatting_and_traversal_rejection() {
-        assert_eq!(format_frame_pattern("frame_%04d.png", 7).unwrap(), "frame_0007.png");
-        assert_eq!(format_frame_pattern("shot_%d.exr", 42).unwrap(), "shot_42.exr");
-        assert_eq!(format_frame_pattern("f_{frame:05}.png", 3).unwrap(), "f_00003.png");
+        assert_eq!(
+            format_frame_pattern("frame_%04d.png", 7).unwrap(),
+            "frame_0007.png"
+        );
+        assert_eq!(
+            format_frame_pattern("shot_%d.exr", 42).unwrap(),
+            "shot_42.exr"
+        );
+        assert_eq!(
+            format_frame_pattern("f_{frame:05}.png", 3).unwrap(),
+            "f_00003.png"
+        );
         assert!(format_frame_pattern("../escape_%04d.png", 1).is_err());
         assert!(format_frame_pattern("sub/frame_%04d.png", 1).is_err());
         assert!(format_frame_pattern("bad_%s.png", 1).is_err());
@@ -894,7 +917,12 @@ mod tests {
                 (&mut cb_state as *mut CbState).cast(),
             )
         });
-        assert_eq!(st, BaStatus::Ok, "render_sequence failed: {}", host::last_error_string());
+        assert_eq!(
+            st,
+            BaStatus::Ok,
+            "render_sequence failed: {}",
+            host::last_error_string()
+        );
         assert_eq!(render_calls.load(Ordering::Relaxed), 4);
         assert_eq!(cb_state.seen.len(), 4);
         assert!(seq_dir.join("frame_0001.png").is_file());
@@ -921,7 +949,11 @@ mod tests {
             )
         });
         assert_eq!(st, BaStatus::Ok);
-        assert_eq!(render_calls.load(Ordering::Relaxed), 4, "resume should skip all existing frames");
+        assert_eq!(
+            render_calls.load(Ordering::Relaxed),
+            4,
+            "resume should skip all existing frames"
+        );
         assert!(cb_state.seen.iter().all(|x| x.3 == 0.0));
 
         // 3. Cancellation via progress callback stops cleanly after frame index 1.
@@ -970,17 +1002,34 @@ mod tests {
                 std::ptr::null_mut(),
             )
         });
-        assert_eq!(st, BaStatus::Ok, "EXR sequence failed: {}", host::last_error_string());
+        assert_eq!(
+            st,
+            BaStatus::Ok,
+            "EXR sequence failed: {}",
+            host::last_error_string()
+        );
         let exr_img = image::open(exr_dir.join("pass_0008.exr")).unwrap();
         assert_eq!((exr_img.width(), exr_img.height()), (64, 48));
 
         // 5. Beats in BOTH grid and hero_top layouts.
         let marks = [
-            BaBeatMark { frame: 1, label: c"Establish".as_ptr() },
-            BaBeatMark { frame: 6, label: c"Rise".as_ptr() },
-            BaBeatMark { frame: 12, label: c"Apex".as_ptr() },
+            BaBeatMark {
+                frame: 1,
+                label: c"Establish".as_ptr(),
+            },
+            BaBeatMark {
+                frame: 6,
+                label: c"Rise".as_ptr(),
+            },
+            BaBeatMark {
+                frame: 12,
+                label: c"Apex".as_ptr(),
+            },
         ];
-        for (layout, out_dir) in [(BA_SHEET_GRID, &beats_grid_dir), (BA_SHEET_HERO_TOP, &beats_hero_dir)] {
+        for (layout, out_dir) in [
+            (BA_SHEET_GRID, &beats_grid_dir),
+            (BA_SHEET_HERO_TOP, &beats_hero_dir),
+        ] {
             let c_dir = CString::new(out_dir.to_str().unwrap()).unwrap();
             let b_opts = BaBeatsOptions {
                 layout,
@@ -1002,7 +1051,12 @@ mod tests {
                     std::ptr::null_mut(),
                 )
             });
-            assert_eq!(st, BaStatus::Ok, "render_beats failed: {}", host::last_error_string());
+            assert_eq!(
+                st,
+                BaStatus::Ok,
+                "render_beats failed: {}",
+                host::last_error_string()
+            );
             assert!(out_dir.join("beats/01_establish.png").is_file());
             assert!(out_dir.join("beats/02_rise.png").is_file());
             assert!(out_dir.join("beats/03_apex.png").is_file());
@@ -1034,7 +1088,12 @@ mod tests {
                     c_mp4.as_ptr(),
                 )
             };
-            assert_eq!(st, BaStatus::Ok, "encode_sequence failed: {}", host::last_error_string());
+            assert_eq!(
+                st,
+                BaStatus::Ok,
+                "encode_sequence failed: {}",
+                host::last_error_string()
+            );
             let timing = ba_edit::mp4::inspect(&mp4).unwrap();
             assert_eq!(timing.frames, 4);
             assert_eq!(timing.codec, "avc1");
@@ -1056,7 +1115,12 @@ mod tests {
                     std::ptr::null_mut(),
                 )
             });
-            assert_eq!(st, BaStatus::Ok, "render_video failed: {}", host::last_error_string());
+            assert_eq!(
+                st,
+                BaStatus::Ok,
+                "render_video failed: {}",
+                host::last_error_string()
+            );
             let timing2 = ba_edit::mp4::inspect(&one_shot_mp4).unwrap();
             assert_eq!(timing2.frames, 4);
             assert_eq!(timing2.codec, "avc1");

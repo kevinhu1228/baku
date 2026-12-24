@@ -26,3 +26,26 @@ pub use error::{SnowError, SnowResult};
 pub use session::{Cover, SnowSceneConfig, SnowSession, Surface, Volume, VolumeShape};
 pub use solver::{ContactLoad, SnowSolver, SnowStats};
 pub use types::*;
+
+/// Fingerprint of the solver. Frames cached under another one are stale.
+pub fn revision() -> [u8; 32] {
+    let mut hash = blake3::Hasher::new();
+    hash.update(env!("CARGO_PKG_VERSION").as_bytes());
+    for shader in [
+        solver::COMMON,
+        solver::COLLIDER,
+        include_str!("../shaders/snow.wgsl"),
+        include_str!("../shaders/step.wgsl"),
+        include_str!("../shaders/grid.wgsl"),
+        include_str!("../shaders/layout.wgsl"),
+        include_str!("../shaders/full.wgsl"),
+        include_str!("../shaders/mesh.wgsl"),
+        include_str!("../shaders/air.wgsl"),
+        include_str!("../shaders/wind.wgsl"),
+        include_str!("cover.rs"),
+        include_str!("solver.rs"),
+    ] {
+        hash.update(shader.as_bytes());
+    }
+    *hash.finalize().as_bytes()
+}

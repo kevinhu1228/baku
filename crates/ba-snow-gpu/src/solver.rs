@@ -662,7 +662,7 @@ impl SnowSolver {
         Ok(())
     }
 
-    fn substeps(&self) -> u32 {
+    pub(crate) fn substeps(&self) -> u32 {
         if self.config.substeps > 0 {
             return self.config.substeps;
         }

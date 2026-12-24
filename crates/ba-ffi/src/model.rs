@@ -126,12 +126,7 @@ fn to_bmesh(g: &Geometry) -> Result<BMesh> {
                 uv,
             });
         }
-        let mat = g
-            .material_indices
-            .get(fi)
-            .copied()
-            .unwrap_or(0)
-            .max(0) as u32;
+        let mat = g.material_indices.get(fi).copied().unwrap_or(0).max(0) as u32;
         faces.push(BmFace {
             corners,
             material: mat,
@@ -142,7 +137,12 @@ fn to_bmesh(g: &Geometry) -> Result<BMesh> {
         .edges
         .iter()
         .filter_map(|&[a, b]| {
-            if a >= 0 && b >= 0 && a != b && (a as usize) < positions.len() && (b as usize) < positions.len() {
+            if a >= 0
+                && b >= 0
+                && a != b
+                && (a as usize) < positions.len()
+                && (b as usize) < positions.len()
+            {
                 Some([a as usize, b as usize])
             } else {
                 None
@@ -174,7 +174,8 @@ fn from_bmesh(bm: &BMesh, had_uvs: bool, had_materials: bool) -> Result<Geometry
                 uvs.push(c.uv.to_array());
             }
         }
-        face_offsets.push(i32::try_from(corner_verts.len()).map_err(|_| invalid("corner overflow"))?);
+        face_offsets
+            .push(i32::try_from(corner_verts.len()).map_err(|_| invalid("corner overflow"))?);
         if had_materials {
             material_indices.push(f.material as i32);
         }
@@ -200,7 +201,10 @@ fn to_gn_mesh(e: &GnEngine, g: &Geometry) -> Result<(GnMesh, bool)> {
     for w in g.face_offsets.windows(2) {
         let start = w[0] as usize;
         let end = w[1] as usize;
-        let face: Vec<u32> = g.corner_verts[start..end].iter().map(|&i| i as u32).collect();
+        let face: Vec<u32> = g.corner_verts[start..end]
+            .iter()
+            .map(|&i| i as u32)
+            .collect();
         topo.push(&face);
     }
     let has_uvs = g.uvs.len() == g.corner_verts.len() && !g.uvs.is_empty();
@@ -214,7 +218,10 @@ fn to_gn_mesh(e: &GnEngine, g: &Geometry) -> Result<(GnMesh, bool)> {
     }
     let face_count = topo.face_count();
     let materials: Vec<u32> = if g.material_indices.len() == face_count {
-        g.material_indices.iter().map(|&m| m.max(0) as u32).collect()
+        g.material_indices
+            .iter()
+            .map(|&m| m.max(0) as u32)
+            .collect()
     } else {
         vec![0; face_count]
     };
@@ -236,7 +243,13 @@ fn from_gn_mesh(e: &GnEngine, m: &GnMesh, keep_uvs: bool, had_materials: bool) -
         m.topology
             .indices
             .iter()
-            .map(|&i| uv_v2.get(i as usize).copied().unwrap_or(Vec2::ZERO).to_array())
+            .map(|&i| {
+                uv_v2
+                    .get(i as usize)
+                    .copied()
+                    .unwrap_or(Vec2::ZERO)
+                    .to_array()
+            })
             .collect()
     } else {
         Vec::new()
@@ -510,12 +523,7 @@ pub extern "C" fn ba_mesh_bevel(
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn ba_mesh_subdivide(
-    scene: u64,
-    id: u32,
-    cuts: u32,
-    smoothness: f32,
-) -> BaStatus {
+pub extern "C" fn ba_mesh_subdivide(scene: u64, id: u32, cuts: u32, smoothness: f32) -> BaStatus {
     film::edit(scene, |d| {
         if cuts == 0 || !smoothness.is_finite() || smoothness < 0.0 {
             return Err(invalid("invalid subdivide parameters"));
@@ -560,12 +568,7 @@ pub extern "C" fn ba_mesh_extrude(
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn ba_mesh_solidify(
-    scene: u64,
-    id: u32,
-    thickness: f32,
-    offset: f32,
-) -> BaStatus {
+pub extern "C" fn ba_mesh_solidify(scene: u64, id: u32, thickness: f32, offset: f32) -> BaStatus {
     film::edit(scene, |d| {
         if !thickness.is_finite() || thickness == 0.0 || !offset.is_finite() {
             return Err(invalid("invalid solidify parameters"));
@@ -620,7 +623,9 @@ pub extern "C" fn ba_mesh_recalc_normals(scene: u64, id: u32, inside: u32) -> Ba
         let had_uvs = geo.uvs.len() == geo.corner_verts.len() && !geo.uvs.is_empty();
         let had_mats = !geo.material_indices.is_empty();
         let bm = to_bmesh(&geo)?;
-        let mut out = bm.apply(&[json!({ "op": "recalc_normals" })]).map_err(engine)?;
+        let mut out = bm
+            .apply(&[json!({ "op": "recalc_normals" })])
+            .map_err(engine)?;
         if inside == 1 {
             for f in &mut out.faces {
                 f.corners.reverse();
@@ -720,12 +725,7 @@ pub extern "C" fn ba_mesh_decimate(scene: u64, id: u32, ratio: f32) -> BaStatus 
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn ba_mesh_shrinkwrap(
-    scene: u64,
-    id: u32,
-    target_id: u32,
-    offset: f32,
-) -> BaStatus {
+pub extern "C" fn ba_mesh_shrinkwrap(scene: u64, id: u32, target_id: u32, offset: f32) -> BaStatus {
     film::edit(scene, |d| {
         if id == target_id || !offset.is_finite() {
             return Err(invalid("invalid shrinkwrap target or offset"));
@@ -774,18 +774,16 @@ pub extern "C" fn ba_mesh_array(
 pub extern "C" fn ba_mesh_mirror_axes(scene: u64, id: u32, axis_mask: u32) -> BaStatus {
     film::edit(scene, |d| {
         if axis_mask == 0 || axis_mask > 7 {
-            return Err(invalid("axis_mask must be non-zero bitmask of X(1)|Y(2)|Z(4)"));
+            return Err(invalid(
+                "axis_mask must be non-zero bitmask of X(1)|Y(2)|Z(4)",
+            ));
         }
         let geo = film::mesh(d, id)?.geometry.clone();
         let had_mats = !geo.material_indices.is_empty();
         let eng = GnEngine::cpu();
         let (gn, has_uvs) = to_gn_mesh(&eng, &geo)?;
         let out_gn = GnMirror {
-            axes: [
-                axis_mask & 1 != 0,
-                axis_mask & 2 != 0,
-                axis_mask & 4 != 0,
-            ],
+            axes: [axis_mask & 1 != 0, axis_mask & 2 != 0, axis_mask & 4 != 0],
             bisect: false,
             merge: Some(1e-4),
         }
@@ -831,22 +829,20 @@ pub unsafe extern "C" fn ba_mesh_add_modifier(
             return Err(invalid("MASK modifier requires a vertex group name"));
         }
         if s.kind == BA_MOD_MESH_SEQUENCE_CACHE && label.is_empty() {
-            return Err(invalid("MESH_SEQUENCE_CACHE modifier requires a path pattern"));
+            return Err(invalid(
+                "MESH_SEQUENCE_CACHE modifier requires a path pattern",
+            ));
         }
-        d.film
-            .modifiers
-            .entry(id)
-            .or_default()
-            .push(ModifierEntry {
-                name,
-                kind: s.kind,
-                param0: s.param0,
-                param1: s.param1,
-                count: s.count,
-                flags: s.flags,
-                target_id: s.target_id,
-                text: label,
-            });
+        d.film.modifiers.entry(id).or_default().push(ModifierEntry {
+            name,
+            kind: s.kind,
+            param0: s.param0,
+            param1: s.param1,
+            count: s.count,
+            flags: s.flags,
+            target_id: s.target_id,
+            text: label,
+        });
         Ok(())
     })
 }
@@ -912,7 +908,11 @@ pub(super) fn evaluate_modifiers(
                     smooth_map.entry(id).or_insert(AUTO);
                 }
                 BA_MOD_BEVEL => {
-                    let width = if entry.param0 > 0.0 { entry.param0 } else { 0.05 };
+                    let width = if entry.param0 > 0.0 {
+                        entry.param0
+                    } else {
+                        0.05
+                    };
                     let segments = entry.count.max(1);
                     let profile = if entry.param1 > 0.0 {
                         entry.param1.clamp(0.0, 1.0)
@@ -961,7 +961,11 @@ pub(super) fn evaluate_modifiers(
                 }
                 BA_MOD_DISPLACE => {
                     let strength = entry.param0;
-                    let scale = if entry.param1 > 0.0 { entry.param1 } else { 1.0 };
+                    let scale = if entry.param1 > 0.0 {
+                        entry.param1
+                    } else {
+                        1.0
+                    };
                     let depth = entry.count.max(1);
                     let base = unpack(&scene.meshes[id as usize].geometry);
                     let res = model::displace(base, strength, scale, depth).map_err(engine)?;
@@ -974,9 +978,8 @@ pub(super) fn evaluate_modifiers(
                 }
                 BA_MOD_SHRINKWRAP => {
                     let (target_tris, _) = world_in(scene, entry.target_id)?;
-                    let src_mat =
-                        scene::mat4_from_transform(&scene.meshes[id as usize].transform)
-                            .map_err(engine)?;
+                    let src_mat = scene::mat4_from_transform(&scene.meshes[id as usize].transform)
+                        .map_err(engine)?;
                     apply_shrinkwrap_geo(
                         &mut scene.meshes[id as usize].geometry,
                         src_mat,
@@ -1032,12 +1035,17 @@ pub(super) fn evaluate_modifiers(
                         let mut new_offsets = vec![0i32];
                         let mut new_uvs = Vec::new();
                         let mut new_mats = Vec::new();
-                        let has_uvs = geo.uvs.len() == geo.corner_verts.len() && !geo.uvs.is_empty();
+                        let has_uvs =
+                            geo.uvs.len() == geo.corner_verts.len() && !geo.uvs.is_empty();
                         for (fi, w) in geo.face_offsets.windows(2).enumerate() {
                             let face = &geo.corner_verts[w[0] as usize..w[1] as usize];
                             let kept = face.iter().all(|&v| {
                                 let wt = weights.get(v as usize).copied().unwrap_or(0.0);
-                                if invert { wt <= threshold } else { wt >= threshold }
+                                if invert {
+                                    wt <= threshold
+                                } else {
+                                    wt >= threshold
+                                }
                             });
                             if kept {
                                 for ci in w[0] as usize..w[1] as usize {

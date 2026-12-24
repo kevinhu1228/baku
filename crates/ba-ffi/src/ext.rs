@@ -52,7 +52,10 @@ fn copy_out_bytes(
     if out_ptr.is_null() || out_cap < bytes.len() {
         return Err((
             BaStatus::BufferTooSmall,
-            format!("output buffer too small: need {} bytes, have {out_cap}", bytes.len()),
+            format!(
+                "output buffer too small: need {} bytes, have {out_cap}",
+                bytes.len()
+            ),
         ));
     }
     unsafe {
@@ -85,8 +88,7 @@ pub unsafe extern "C" fn ba_ext_discover(
             }
         }
         let reg = native_ext_registry();
-        let (_loaded, errors) =
-            unsafe { reg.discover_and_load(&extra, None, ext_host_api_ptr()) };
+        let (_loaded, errors) = unsafe { reg.discover_and_load(&extra, None, ext_host_api_ptr()) };
         if !out_count.is_null() {
             let count = u32::try_from(reg.list().len()).unwrap_or(u32::MAX);
             unsafe { out_count.write(count) };
@@ -369,7 +371,8 @@ pub unsafe extern "C" fn ba_armature_set_bone_pose(
                     a.set_joint_quat(&bone, q);
                 }
             }
-            d.bone_poses.insert((object_id, bone, frame), (q.to_array(), loc));
+            d.bone_poses
+                .insert((object_id, bone, frame), (q.to_array(), loc));
             d.edited = true;
             Ok(())
         })
@@ -423,10 +426,12 @@ pub unsafe extern "C" fn ba_anim_solve_fullbody_ik(
             let mut solved_any = false;
             for a in &mut d.film.assets {
                 if a.contains(object_id) && a.has_joint(&bone) {
-                    let solved = a.solve_chain_ik(&bone, chain_len as usize, target, pole, iters)?;
+                    let solved =
+                        a.solve_chain_ik(&bone, chain_len as usize, target, pole, iters)?;
                     for (bname, q) in solved {
                         a.set_joint_quat(&bname, q);
-                        d.bone_poses.insert((object_id, bname, frame), (q.to_array(), None));
+                        d.bone_poses
+                            .insert((object_id, bname, frame), (q.to_array(), None));
                     }
                     solved_any = true;
                     break;
@@ -454,8 +459,10 @@ pub unsafe extern "C" fn ba_anim_solve_fullbody_ik(
                         q = Quat::from_axis_angle(twist_axis, sign * angle) * q;
                     }
                 }
-                d.bone_poses
-                    .insert((object_id, bone, frame), (q.normalize().to_array(), Some(target.to_array())));
+                d.bone_poses.insert(
+                    (object_id, bone, frame),
+                    (q.normalize().to_array(), Some(target.to_array())),
+                );
             }
             d.edited = true;
             Ok(())

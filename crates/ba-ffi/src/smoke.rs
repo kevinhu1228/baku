@@ -208,7 +208,9 @@ pub unsafe extern "C" fn ba_scene_smoke(
             temperature: 1000.0,
         };
         unsafe { out.write(d.film.smoke.len() as u32) };
-        d.film.smoke.push(Arc::new(Mutex::new(Smoke { sim, optics })));
+        d.film
+            .smoke
+            .push(Arc::new(Mutex::new(Smoke { sim, optics })));
         Ok(())
     })
 }
@@ -256,7 +258,11 @@ pub unsafe extern "C" fn ba_scene_smoke_ex(
             2 => GasPreset::Explosion,
             3 => GasPreset::Steam,
             4 => GasPreset::Custom,
-            _ => return Err(invalid("unknown gas preset (0=Smoke,1=Fire,2=Explosion,3=Steam,4=Custom)")),
+            _ => {
+                return Err(invalid(
+                    "unknown gas preset (0=Smoke,1=Fire,2=Explosion,3=Steam,4=Custom)",
+                ));
+            }
         };
         let mut gas = GasConfig::from_preset(preset);
         if c.buoyancy_alpha.is_finite() && c.buoyancy_alpha >= 0.0 {
@@ -328,7 +334,11 @@ pub unsafe extern "C" fn ba_scene_smoke_ex(
                     radius: e.size[0],
                     half_height: e.size[1],
                 },
-                _ => return Err(invalid("gas emitter shape must be 0=Sphere, 1=Box, 2=Cylinder")),
+                _ => {
+                    return Err(invalid(
+                        "gas emitter shape must be 0=Sphere, 1=Box, 2=Cylinder",
+                    ));
+                }
             };
             sim.add_gas_emitter(GasEmitter {
                 id: format!("GasEmitter.{idx}"),
@@ -384,7 +394,9 @@ pub unsafe extern "C" fn ba_scene_smoke_ex(
             },
         };
         unsafe { out.write(d.film.smoke.len() as u32) };
-        d.film.smoke.push(Arc::new(Mutex::new(Smoke { sim, optics })));
+        d.film
+            .smoke
+            .push(Arc::new(Mutex::new(Smoke { sim, optics })));
         Ok(())
     })
 }

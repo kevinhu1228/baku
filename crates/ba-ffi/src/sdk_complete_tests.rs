@@ -16,7 +16,10 @@ fn update_mesh_in_place_and_reused_removed_name() {
             ior: 1.5,
             ..Default::default()
         };
-        assert_eq!(ba_scene_pbr(s, c"Blue".as_ptr(), &pbr, &mut mat), BaStatus::Ok);
+        assert_eq!(
+            ba_scene_pbr(s, c"Blue".as_ptr(), &pbr, &mut mat),
+            BaStatus::Ok
+        );
         assert_eq!(
             ba_scene_primitive(s, c"Anchor".as_ptr(), 0, 1.0, 1.0, 1.0, 0, &mut parent),
             BaStatus::Ok
@@ -24,7 +27,15 @@ fn update_mesh_in_place_and_reused_removed_name() {
         let verts = [0.0f32, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0];
         let tris = [0u32, 1, 2];
         assert_eq!(
-            ba_scene_add_mesh(s, c"Dynamic".as_ptr(), verts.as_ptr(), 3, tris.as_ptr(), 1, &mut id),
+            ba_scene_add_mesh(
+                s,
+                c"Dynamic".as_ptr(),
+                verts.as_ptr(),
+                3,
+                tris.as_ptr(),
+                1,
+                &mut id
+            ),
             BaStatus::Ok
         );
         assert_eq!(ba_scene_assign(s, id, mat), BaStatus::Ok);
@@ -62,7 +73,9 @@ fn update_mesh_in_place_and_reused_removed_name() {
         .unwrap();
 
         // Update topology as well (2 triangles = quad).
-        let quad_v = [0.0f32, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0, 0.0];
+        let quad_v = [
+            0.0f32, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0, 0.0,
+        ];
         let quad_i = [0u32, 1, 2, 0, 2, 3];
         assert_eq!(
             ba_scene_update_mesh(
@@ -108,11 +121,22 @@ fn update_mesh_in_place_and_reused_removed_name() {
         );
         let mut id2 = 0u32;
         assert_eq!(
-            ba_scene_add_mesh(s, c"Dynamic".as_ptr(), verts.as_ptr(), 3, tris.as_ptr(), 1, &mut id2),
+            ba_scene_add_mesh(
+                s,
+                c"Dynamic".as_ptr(),
+                verts.as_ptr(),
+                3,
+                tris.as_ptr(),
+                1,
+                &mut id2
+            ),
             BaStatus::Ok
         );
         assert_ne!(id2, id);
-        assert_eq!(ba_scene_find_mesh(s, c"Dynamic".as_ptr(), &mut found), BaStatus::Ok);
+        assert_eq!(
+            ba_scene_find_mesh(s, c"Dynamic".as_ptr(), &mut found),
+            BaStatus::Ok
+        );
         assert_eq!(found, id2);
         assert_eq!(ba_scene_free(s), BaStatus::Ok);
     }
@@ -138,7 +162,10 @@ fn bmesh_modeling_ops_modifier_stack_and_mesh_layers() {
             ba_scene_primitive(s, c"Sheet".as_ptr(), 1, 2.0, 2.0, 0.0, 0, &mut plane_id),
             BaStatus::Ok
         );
-        assert_eq!(ba_mesh_extrude(s, plane_id, 0.0, 0.0, 0.5, 0.9), BaStatus::Ok);
+        assert_eq!(
+            ba_mesh_extrude(s, plane_id, 0.0, 0.0, 0.5, 0.9),
+            BaStatus::Ok
+        );
         assert_eq!(ba_mesh_solidify(s, plane_id, 0.05, 0.0), BaStatus::Ok);
         assert_eq!(ba_mesh_array(s, plane_id, 2, 2.5, 0.0, 0.0), BaStatus::Ok);
         assert_eq!(ba_mesh_mirror_axes(s, plane_id, 1), BaStatus::Ok);
@@ -166,7 +193,16 @@ fn bmesh_modeling_ops_modifier_stack_and_mesh_layers() {
 
         // GPU voxel remesh
         assert_eq!(
-            ba_scene_primitive(s, c"RemeshBox".as_ptr(), 0, 1.0, 1.0, 1.0, 0, &mut remesh_id),
+            ba_scene_primitive(
+                s,
+                c"RemeshBox".as_ptr(),
+                0,
+                1.0,
+                1.0,
+                1.0,
+                0,
+                &mut remesh_id
+            ),
             BaStatus::Ok
         );
         assert_eq!(ba_mesh_remesh(s, remesh_id, 0.15), BaStatus::Ok);
@@ -199,7 +235,15 @@ fn bmesh_modeling_ops_modifier_stack_and_mesh_layers() {
         );
         let edge_attr = [0.25f32, 0.5, 0.75, 1.0];
         assert_eq!(
-            ba_mesh_set_attribute(s, attr_mesh, c"edge_wear".as_ptr(), 3, 1, edge_attr.as_ptr(), 4),
+            ba_mesh_set_attribute(
+                s,
+                attr_mesh,
+                c"edge_wear".as_ptr(),
+                3,
+                1,
+                edge_attr.as_ptr(),
+                4
+            ),
             BaStatus::Ok
         );
         assert_eq!(
@@ -241,7 +285,10 @@ fn bmesh_modeling_ops_modifier_stack_and_mesh_layers() {
             Ok(eval.meshes[stack_id as usize].geometry.face_offsets.len() - 1)
         })
         .unwrap();
-        assert!(eval_faces > 4, "expected evaluated subsurf+solidify faces, got {eval_faces}");
+        assert!(
+            eval_faces > 4,
+            "expected evaluated subsurf+solidify faces, got {eval_faces}"
+        );
         assert_eq!(ba_scene_lint(s), BaStatus::Ok);
         assert_eq!(ba_scene_free(s), BaStatus::Ok);
     }
@@ -263,27 +310,56 @@ fn typed_cycles_5_3_matgraph_lowers_and_roundtrips_bsg1() {
             ior: 1.5,
             ..Default::default()
         };
-        assert_eq!(ba_scene_pbr(s, c"Procedural".as_ptr(), &pbr, &mut mat_id), BaStatus::Ok);
+        assert_eq!(
+            ba_scene_pbr(s, c"Procedural".as_ptr(), &pbr, &mut mat_id),
+            BaStatus::Ok
+        );
         assert_eq!(ba_scene_assign(s, mesh_id, mat_id), BaStatus::Ok);
 
         // Build a rich procedural graph: TexCoord -> Mapping -> Noise + Voronoi -> ColorRamp -> MixColor(with AO) -> Principled + Bump + PrincipledVolume!
         let (mut tc, mut map, mut noise, mut vor, mut ramp, mut ao, mut mix, mut bump, mut vol) =
             (0, 0, 0, 0, 0, 0, 0, 0, 0);
-        assert_eq!(ba_shader_node_add(s, mat_id, c"tex_coord".as_ptr(), &mut tc), BaStatus::Ok);
-        assert_eq!(ba_shader_node_add(s, mat_id, c"mapping".as_ptr(), &mut map), BaStatus::Ok);
-        assert_eq!(ba_shader_node_add(s, mat_id, c"noise".as_ptr(), &mut noise), BaStatus::Ok);
-        assert_eq!(ba_shader_node_add(s, mat_id, c"voronoi".as_ptr(), &mut vor), BaStatus::Ok);
-        assert_eq!(ba_shader_node_add(s, mat_id, c"color_ramp".as_ptr(), &mut ramp), BaStatus::Ok);
-        assert_eq!(ba_shader_node_add(s, mat_id, c"ao".as_ptr(), &mut ao), BaStatus::Ok);
-        assert_eq!(ba_shader_node_add(s, mat_id, c"mix_color".as_ptr(), &mut mix), BaStatus::Ok);
-        assert_eq!(ba_shader_node_add(s, mat_id, c"bump".as_ptr(), &mut bump), BaStatus::Ok);
+        assert_eq!(
+            ba_shader_node_add(s, mat_id, c"tex_coord".as_ptr(), &mut tc),
+            BaStatus::Ok
+        );
+        assert_eq!(
+            ba_shader_node_add(s, mat_id, c"mapping".as_ptr(), &mut map),
+            BaStatus::Ok
+        );
+        assert_eq!(
+            ba_shader_node_add(s, mat_id, c"noise".as_ptr(), &mut noise),
+            BaStatus::Ok
+        );
+        assert_eq!(
+            ba_shader_node_add(s, mat_id, c"voronoi".as_ptr(), &mut vor),
+            BaStatus::Ok
+        );
+        assert_eq!(
+            ba_shader_node_add(s, mat_id, c"color_ramp".as_ptr(), &mut ramp),
+            BaStatus::Ok
+        );
+        assert_eq!(
+            ba_shader_node_add(s, mat_id, c"ao".as_ptr(), &mut ao),
+            BaStatus::Ok
+        );
+        assert_eq!(
+            ba_shader_node_add(s, mat_id, c"mix_color".as_ptr(), &mut mix),
+            BaStatus::Ok
+        );
+        assert_eq!(
+            ba_shader_node_add(s, mat_id, c"bump".as_ptr(), &mut bump),
+            BaStatus::Ok
+        );
         assert_eq!(
             ba_shader_node_add(s, mat_id, c"principled_volume".as_ptr(), &mut vol),
             BaStatus::Ok
         );
 
         let pos = [0.0f32, 0.5, 1.0];
-        let rgba = [0.05f32, 0.02, 0.02, 1.0, 0.6, 0.1, 0.05, 1.0, 0.95, 0.85, 0.7, 1.0];
+        let rgba = [
+            0.05f32, 0.02, 0.02, 1.0, 0.6, 0.1, 0.05, 1.0, 0.95, 0.85, 0.7, 1.0,
+        ];
         assert_eq!(
             ba_shader_set_ramp(s, mat_id, ramp, pos.as_ptr(), rgba.as_ptr(), 3),
             BaStatus::Ok
@@ -293,7 +369,14 @@ fn typed_cycles_5_3_matgraph_lowers_and_roundtrips_bsg1() {
             BaStatus::Ok
         );
         assert_eq!(
-            ba_shader_link(s, mat_id, map, c"vector".as_ptr(), noise, c"vector".as_ptr()),
+            ba_shader_link(
+                s,
+                mat_id,
+                map,
+                c"vector".as_ptr(),
+                noise,
+                c"vector".as_ptr()
+            ),
             BaStatus::Ok
         );
         assert_eq!(
@@ -313,11 +396,25 @@ fn typed_cycles_5_3_matgraph_lowers_and_roundtrips_bsg1() {
             BaStatus::Ok
         );
         assert_eq!(
-            ba_shader_link(s, mat_id, mix, c"result".as_ptr(), 1, c"base_color".as_ptr()),
+            ba_shader_link(
+                s,
+                mat_id,
+                mix,
+                c"result".as_ptr(),
+                1,
+                c"base_color".as_ptr()
+            ),
             BaStatus::Ok
         );
         assert_eq!(
-            ba_shader_link(s, mat_id, vor, c"distance".as_ptr(), bump, c"height".as_ptr()),
+            ba_shader_link(
+                s,
+                mat_id,
+                vor,
+                c"distance".as_ptr(),
+                bump,
+                c"height".as_ptr()
+            ),
             BaStatus::Ok
         );
         assert_eq!(
@@ -393,16 +490,26 @@ fn keyframed_lights_world_fog_camera_ex_constraints_and_fcurves() {
         // Keyframed scale + Bezier vs Step F-curve interpolation!
         assert_eq!(ba_scene_pose(s, obj_a, 5, 0, 1.0, 1.0, 1.0), BaStatus::Ok);
         assert_eq!(ba_scene_pose(s, obj_a, 5, 10, 3.0, 3.0, 3.0), BaStatus::Ok);
-        assert_eq!(ba_anim_set_interpolation(s, obj_a, 3, film::BA_INTERP_STEP), BaStatus::Ok);
+        assert_eq!(
+            ba_anim_set_interpolation(s, obj_a, 3, film::BA_INTERP_STEP),
+            BaStatus::Ok
+        );
         let scale_step = with(&SCENES, s, |d| {
-            Ok(d.film.geometry(&d.scene, 5)?.meshes[obj_a as usize].transform.scale)
+            Ok(d.film.geometry(&d.scene, 5)?.meshes[obj_a as usize]
+                .transform
+                .scale)
         })
         .unwrap();
         assert_eq!(scale_step, [1.0, 1.0, 1.0]);
 
-        assert_eq!(ba_anim_set_interpolation(s, obj_a, 3, film::BA_INTERP_BEZIER), BaStatus::Ok);
+        assert_eq!(
+            ba_anim_set_interpolation(s, obj_a, 3, film::BA_INTERP_BEZIER),
+            BaStatus::Ok
+        );
         let scale_bez_2 = with(&SCENES, s, |d| {
-            Ok(d.film.geometry(&d.scene, 2)?.meshes[obj_a as usize].transform.scale[0])
+            Ok(d.film.geometry(&d.scene, 2)?.meshes[obj_a as usize]
+                .transform
+                .scale[0])
         })
         .unwrap();
         // Smoothstep at t=0.2 is 0.104 -> 1.0 + 2.0 * 0.104 = 1.208 (distinct from linear 1.4!)
@@ -414,7 +521,9 @@ fn keyframed_lights_world_fog_camera_ex_constraints_and_fcurves() {
             BaStatus::Ok
         );
         let tracked_rot = with(&SCENES, s, |d| {
-            Ok(d.film.geometry(&d.scene, 0)?.meshes[obj_a as usize].transform.rotation)
+            Ok(d.film.geometry(&d.scene, 0)?.meshes[obj_a as usize]
+                .transform
+                .rotation)
         })
         .unwrap();
         assert!(tracked_rot.iter().any(|&v| v.abs() > 0.1));
@@ -435,8 +544,14 @@ fn keyframed_lights_world_fog_camera_ex_constraints_and_fcurves() {
         assert_eq!(ba_light_key_energy(s, light_id, 0, 200.0), BaStatus::Ok);
         assert_eq!(ba_light_key_energy(s, light_id, 1, 5.0), BaStatus::Ok);
         assert_eq!(ba_light_key_energy(s, light_id, 2, 220.0), BaStatus::Ok);
-        assert_eq!(ba_light_key_color(s, light_id, 1, 0.7, 0.9, 1.0), BaStatus::Ok);
-        assert_eq!(ba_light_key_temperature(s, light_id, 1, 5600.0), BaStatus::Ok);
+        assert_eq!(
+            ba_light_key_color(s, light_id, 1, 0.7, 0.9, 1.0),
+            BaStatus::Ok
+        );
+        assert_eq!(
+            ba_light_key_temperature(s, light_id, 1, 5600.0),
+            BaStatus::Ok
+        );
         assert_eq!(ba_light_set_spread(s, light_id, 0.75), BaStatus::Ok);
         assert_eq!(ba_light_set_visibility(s, light_id, 15), BaStatus::Ok);
 
@@ -498,8 +613,17 @@ fn keyframed_lights_world_fog_camera_ex_constraints_and_fcurves() {
         assert!((light.energy - 5.0).abs() < 1e-4);
         let light_ent = snap1.entity(scene::id(2, 0)).unwrap();
         assert_eq!(light_ent.visibility, 15);
-        assert!(snap1.camera(snap1.render_settings().camera).unwrap().shift_x > 0.04);
-        assert_eq!(snap1.camera(snap1.render_settings().camera).unwrap().blades, 7);
+        assert!(
+            snap1
+                .camera(snap1.render_settings().camera)
+                .unwrap()
+                .shift_x
+                > 0.04
+        );
+        assert_eq!(
+            snap1.camera(snap1.render_settings().camera).unwrap().blades,
+            7
+        );
         assert!(snap1.world().shader != ba_scene_graph::NULL);
         assert_eq!(ba_scene_free(s), BaStatus::Ok);
     }
@@ -517,7 +641,16 @@ fn force_fields_fire_vdb_ocio_glare_gpu_bake_and_asset_io_roundtrip() {
             BaStatus::Ok
         );
         assert_eq!(
-            ba_scene_primitive(s, c"HighSphere".as_ptr(), 2, 0.6, 0.0, 0.0, 16, &mut high_id),
+            ba_scene_primitive(
+                s,
+                c"HighSphere".as_ptr(),
+                2,
+                0.6,
+                0.0,
+                0.0,
+                16,
+                &mut high_id
+            ),
             BaStatus::Ok
         );
 
@@ -556,7 +689,10 @@ fn force_fields_fire_vdb_ocio_glare_gpu_bake_and_asset_io_roundtrip() {
         assert_eq!(ba_scene_set_glare(s, &glare), BaStatus::Ok);
         let c_in = CString::new(in_png.to_str().unwrap()).unwrap();
         let c_out = CString::new(out_png.to_str().unwrap()).unwrap();
-        assert_eq!(ba_image_apply_glare(c_in.as_ptr(), &glare, c_out.as_ptr()), BaStatus::Ok);
+        assert_eq!(
+            ba_image_apply_glare(c_in.as_ptr(), &glare, c_out.as_ptr()),
+            BaStatus::Ok
+        );
         let bloomed = image::open(&out_png).unwrap().into_rgba8();
         // Neighboring pixel outside original white square must now have warm bloom glow!
         let halo = bloomed.get_pixel(12, 16);
@@ -580,7 +716,10 @@ fn force_fields_fire_vdb_ocio_glare_gpu_bake_and_asset_io_roundtrip() {
             margin_px: 4,
             format: 0,
         };
-        assert_eq!(ba_scene_bake_selected(s, 0, &bcfg, c_bake.as_ptr()), BaStatus::Ok);
+        assert_eq!(
+            ba_scene_bake_selected(s, 0, &bcfg, c_bake.as_ptr()),
+            BaStatus::Ok
+        );
         assert!(bake_out.is_file() && fs::metadata(&bake_out).unwrap().len() > 100);
 
         // Force fields + Fire/Explosion VDB with blackbody emission!

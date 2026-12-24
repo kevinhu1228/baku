@@ -15,7 +15,11 @@ fn compile_test_ext(out_dir: &Path) -> PathBuf {
     let src_dir = ext_crate.join("testdata/test_ext");
     let ext_dir = out_dir.join("test_ext");
     std::fs::create_dir_all(&ext_dir).unwrap();
-    std::fs::copy(src_dir.join("extension.toml"), ext_dir.join("extension.toml")).unwrap();
+    std::fs::copy(
+        src_dir.join("extension.toml"),
+        ext_dir.join("extension.toml"),
+    )
+    .unwrap();
     let out_lib = ext_dir.join(format!(
         "{}baku_test_ext.{}",
         std::env::consts::DLL_PREFIX,
@@ -43,11 +47,19 @@ fn ffi_generic_ext_v2_and_engine_blend_roundtrip() {
     let mut id_len = 0usize;
     unsafe {
         assert_eq!(
-            ba_ext_load(c_manifest.as_ptr(), id_buf.as_mut_ptr(), id_buf.len(), &mut id_len),
+            ba_ext_load(
+                c_manifest.as_ptr(),
+                id_buf.as_mut_ptr(),
+                id_buf.len(),
+                &mut id_len
+            ),
             BaStatus::Ok
         );
     }
-    assert_eq!(std::str::from_utf8(&id_buf[..id_len]).unwrap(), "baku.test_ext");
+    assert_eq!(
+        std::str::from_utf8(&id_buf[..id_len]).unwrap(),
+        "baku.test_ext"
+    );
 
     let mut scene = 0u64;
     unsafe {
@@ -158,7 +170,16 @@ fn ffi_generic_ext_v2_and_engine_blend_roundtrip() {
         let tgt = [0.3f32, 0.2, 1.4];
         let pole = [0.0f32, -1.0, 1.0];
         assert_eq!(
-            ba_anim_solve_fullbody_ik(scene, 0, 1, c"hand_r".as_ptr(), 3, tgt.as_ptr(), pole.as_ptr(), 12),
+            ba_anim_solve_fullbody_ik(
+                scene,
+                0,
+                1,
+                c"hand_r".as_ptr(),
+                3,
+                tgt.as_ptr(),
+                pole.as_ptr(),
+                12
+            ),
             BaStatus::Ok
         );
         assert_eq!(ba_scene_free(scene), BaStatus::Ok);
@@ -166,7 +187,9 @@ fn ffi_generic_ext_v2_and_engine_blend_roundtrip() {
 
     // Verify LiveScene -> NativeEngine -> .blend binary IDProperty persistence
     let live = LiveScene::new().unwrap();
-    let raw = [0x54u8, 0x42, 0x4f, 0x58, 0, 0, 0x80, 0x3f, 0, 0, 0x80, 0x3f, 0, 0, 0x80, 0x3f, 0, 0, 0, 0];
+    let raw = [
+        0x54u8, 0x42, 0x4f, 0x58, 0, 0, 0x80, 0x3f, 0, 0, 0x80, 0x3f, 0, 0, 0x80, 0x3f, 0, 0, 0, 0,
+    ];
     unsafe {
         assert_eq!(
             ba_ext_state_set(

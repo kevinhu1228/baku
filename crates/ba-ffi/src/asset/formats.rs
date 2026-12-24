@@ -45,7 +45,9 @@ pub(super) fn import_any(path: &Path) -> anyhow::Result<Import> {
         "ply" => import_ply(path),
         "usd" | "usda" => import_usda(path),
         "bvh" => import_bvh(path),
-        _ => bail!("unsupported asset format '.{ext}' (supported: blend, glb, gltf, fbx, obj, stl, ply, usd, usda, bvh)"),
+        _ => bail!(
+            "unsupported asset format '.{ext}' (supported: blend, glb, gltf, fbx, obj, stl, ply, usd, usda, bvh)"
+        ),
     }
 }
 
@@ -71,7 +73,9 @@ pub(super) fn export_any(scene: &Scene, path: &Path) -> anyhow::Result<()> {
         "ply" => export_ply(scene, path),
         "usd" | "usda" => export_usda(scene, path),
         "bvh" => export_bvh(scene, path),
-        _ => bail!("unsupported export format '.{ext}' (supported: blend, glb, fbx, obj, stl, ply, usd, usda, bvh)"),
+        _ => bail!(
+            "unsupported export format '.{ext}' (supported: blend, glb, fbx, obj, stl, ply, usd, usda, bvh)"
+        ),
     }
 }
 
@@ -118,7 +122,10 @@ fn import_obj(path: &Path) -> anyhow::Result<Import> {
                 });
                 corner_verts.push(idx);
                 if any_uv {
-                    uvs.push(vt.and_then(|t| all_vt.get(t).copied()).unwrap_or([0.0, 0.0]));
+                    uvs.push(
+                        vt.and_then(|t| all_vt.get(t).copied())
+                            .unwrap_or([0.0, 0.0]),
+                    );
                 }
             }
             face_offsets.push(corner_verts.len() as i32);
@@ -344,9 +351,15 @@ fn export_stl(scene: &Scene, path: &Path) -> anyhow::Result<()> {
         for w in g.face_offsets.windows(2) {
             let face = &g.corner_verts[w[0] as usize..w[1] as usize];
             for i in 1..face.len().saturating_sub(1) {
-                let p0 = m.transform_point3(Vec3::from(g.positions[face[0] as usize])).to_array();
-                let p1 = m.transform_point3(Vec3::from(g.positions[face[i] as usize])).to_array();
-                let p2 = m.transform_point3(Vec3::from(g.positions[face[i + 1] as usize])).to_array();
+                let p0 = m
+                    .transform_point3(Vec3::from(g.positions[face[0] as usize]))
+                    .to_array();
+                let p1 = m
+                    .transform_point3(Vec3::from(g.positions[face[i] as usize]))
+                    .to_array();
+                let p2 = m
+                    .transform_point3(Vec3::from(g.positions[face[i + 1] as usize]))
+                    .to_array();
                 tris.push((p0, p1, p2));
             }
         }
@@ -460,7 +473,10 @@ fn import_ply(path: &Path) -> anyhow::Result<Import> {
             _ => {}
         }
     }
-    ensure!(v_count > 0 && f_count > 0, "PLY must have vertices and faces");
+    ensure!(
+        v_count > 0 && f_count > 0,
+        "PLY must have vertices and faces"
+    );
     let mut positions = Vec::with_capacity(v_count);
     let mut corner_verts = Vec::new();
     let mut face_offsets = vec![0i32];
@@ -499,11 +515,7 @@ fn import_ply(path: &Path) -> anyhow::Result<Import> {
         for _ in 0..v_count {
             let line = lines.next().context("truncated ASCII PLY vertices")?;
             let toks: Vec<&str> = line.split_whitespace().collect();
-            positions.push([
-                toks[ix].parse()?,
-                toks[iy].parse()?,
-                toks[iz].parse()?,
-            ]);
+            positions.push([toks[ix].parse()?, toks[iy].parse()?, toks[iz].parse()?]);
         }
         for _ in 0..f_count {
             let line = lines.next().context("truncated ASCII PLY faces")?;
@@ -958,7 +970,10 @@ fn parse_usda_i32_list(raw: &str) -> Vec<i32> {
 
 fn import_usda(path: &Path) -> anyhow::Result<Import> {
     let text = fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
-    ensure!(text.trim_start().starts_with("#usda"), "expected #usda ASCII file");
+    ensure!(
+        text.trim_start().starts_with("#usda"),
+        "expected #usda ASCII file"
+    );
     let mut out = Import::default();
     let mut rest = text.as_str();
     while let Some(pos) = rest.find("def Mesh ") {
@@ -1042,13 +1057,20 @@ fn export_usda(scene: &Scene, path: &Path) -> anyhow::Result<()> {
         let safe_name: String = obj
             .name
             .chars()
-            .map(|c| if c.is_ascii_alphanumeric() || c == '_' { c } else { '_' })
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '_' {
+                    c
+                } else {
+                    '_'
+                }
+            })
             .collect();
-        let prim_name = if safe_name.is_empty() || safe_name.chars().next().unwrap().is_ascii_digit() {
-            format!("Mesh_{idx}")
-        } else {
-            safe_name
-        };
+        let prim_name =
+            if safe_name.is_empty() || safe_name.chars().next().unwrap().is_ascii_digit() {
+                format!("Mesh_{idx}")
+            } else {
+                safe_name
+            };
         let _ = writeln!(out, "    def Mesh \"{prim_name}\"\n    {{");
         out.push_str("        int[] faceVertexCounts = [");
         for (i, w) in g.face_offsets.windows(2).enumerate() {
@@ -1188,14 +1210,22 @@ fn import_bvh(path: &Path) -> anyhow::Result<Import> {
 }
 
 fn export_bvh(scene: &Scene, path: &Path) -> anyhow::Result<()> {
-    let mut out = String::from("HIERARCHY\nROOT Root\n{\n\tOFFSET 0.0 0.0 0.0\n\tCHANNELS 6 Xposition Yposition Zposition Zrotation Xrotation Yrotation\n");
+    let mut out = String::from(
+        "HIERARCHY\nROOT Root\n{\n\tOFFSET 0.0 0.0 0.0\n\tCHANNELS 6 Xposition Yposition Zposition Zrotation Xrotation Yrotation\n",
+    );
     let mut channel_count = 6usize;
     for obj in &scene.meshes {
         let [x, y, z] = obj.transform.location;
         let safe: String = obj
             .name
             .chars()
-            .map(|c| if c.is_ascii_alphanumeric() || c == '_' { c } else { '_' })
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '_' {
+                    c
+                } else {
+                    '_'
+                }
+            })
             .collect();
         let _ = writeln!(
             out,

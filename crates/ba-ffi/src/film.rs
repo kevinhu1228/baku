@@ -230,10 +230,7 @@ fn build_track_to_rotation(dir: Vec3, track_axis: u32, up_axis: u32) -> Quat {
     }
 }
 
-fn attach_world_fog(
-    world_graph: &mut ba_scene_graph::MaterialGraph,
-    fog: BaWorldFog,
-) -> Result {
+fn attach_world_fog(world_graph: &mut ba_scene_graph::MaterialGraph, fog: BaWorldFog) -> Result {
     if fog.density <= 0.0 {
         return Ok(());
     }
@@ -297,8 +294,7 @@ fn world_sky_graph(sky: BaWorldSky) -> Result<ba_scene_graph::MaterialGraph> {
     let mut g = scene::background_graph([1.0; 3]);
     let bg = g.nodes.get_mut(&1).unwrap();
     bg.params.remove("color");
-    bg.params
-        .insert("strength", ShaderValue::F32(sky.strength));
+    bg.params.insert("strength", ShaderValue::F32(sky.strength));
     let tex = shader::add(&mut g, "sky_texture")?;
     shader::set(
         &mut g,
@@ -306,7 +302,12 @@ fn world_sky_graph(sky: BaWorldSky) -> Result<ba_scene_graph::MaterialGraph> {
         "sky_type",
         ShaderValue::Enum("multiple_scattering".into()),
     )?;
-    shader::set(&mut g, tex, "sun_elevation", ShaderValue::F32(sky.elevation))?;
+    shader::set(
+        &mut g,
+        tex,
+        "sun_elevation",
+        ShaderValue::F32(sky.elevation),
+    )?;
     shader::set(&mut g, tex, "sun_rotation", ShaderValue::F32(sky.rotation))?;
     shader::set(&mut g, tex, "altitude", ShaderValue::F32(sky.altitude))?;
     shader::set(
@@ -334,7 +335,12 @@ fn world_sky_graph(sky: BaWorldSky) -> Result<ba_scene_graph::MaterialGraph> {
         "sun_intensity",
         ShaderValue::F32(sky.sun_intensity),
     )?;
-    shader::set(&mut g, tex, "sun_disc", ShaderValue::Bool(sky.sun_disc != 0))?;
+    shader::set(
+        &mut g,
+        tex,
+        "sun_disc",
+        ShaderValue::Bool(sky.sun_disc != 0),
+    )?;
     shader::link(&mut g, tex, "color", 1, "color")?;
     Ok(g)
 }
@@ -350,7 +356,11 @@ impl Timeline {
 
     pub fn camera_at(&self, frame: u32, time: f64) -> Option<Transform> {
         if !self.camera_tracks.loc.is_empty() || !self.camera_tracks.target.is_empty() {
-            let base_shot = self.shots.range(..=frame).next_back().map(|(_, (_, _, c))| *c);
+            let base_shot = self
+                .shots
+                .range(..=frame)
+                .next_back()
+                .map(|(_, (_, _, c))| *c);
             let eye = if !self.camera_tracks.loc.is_empty() {
                 eval_vec3(&self.camera_tracks.loc, frame, self.camera_tracks.interp)
             } else {
@@ -382,7 +392,11 @@ impl Timeline {
     }
 
     pub(super) fn camera_optics(&self, frame: u32, fallback_lens: f32) -> (f32, f32, f32) {
-        let shot = self.shots.range(..=frame).next_back().map(|(_, (_, _, c))| *c);
+        let shot = self
+            .shots
+            .range(..=frame)
+            .next_back()
+            .map(|(_, (_, _, c))| *c);
         let lens_mm = if !self.camera_tracks.lens.is_empty() {
             eval_scalar(&self.camera_tracks.lens, frame, self.camera_tracks.interp)
         } else {
@@ -710,8 +724,7 @@ impl Document {
                             energy = eval_scalar(&track.energy, frame, track.interp).max(0.0);
                         }
                         if !track.color.is_empty() {
-                            rgb = eval_vec3(&track.color, frame, track.interp)
-                                .map(|v| v.max(0.0));
+                            rgb = eval_vec3(&track.color, frame, track.interp).map(|v| v.max(0.0));
                         }
                         if !track.temperature.is_empty() {
                             let kelvin =
@@ -1032,7 +1045,9 @@ pub extern "C" fn ba_anim_set_interpolation(
 ) -> BaStatus {
     edit(scene, |d| {
         if mode > BA_INTERP_STEP || channel > 6 {
-            return Err(invalid("interpolation mode (0..=2) or channel (0..=6) out of range"));
+            return Err(invalid(
+                "interpolation mode (0..=2) or channel (0..=6) out of range",
+            ));
         }
         match channel {
             5 => {
@@ -1303,7 +1318,12 @@ pub unsafe extern "C" fn ba_scene_world_hdri_ex(
             ShaderValue::Str("Linear Rec.709".into()),
         )?;
         let map = shader::add(&mut sky, "mapping")?;
-        shader::set(&mut sky, map, "rotation", ShaderValue::F3([0.0, 0.0, rotation]))?;
+        shader::set(
+            &mut sky,
+            map,
+            "rotation",
+            ShaderValue::F3([0.0, 0.0, rotation]),
+        )?;
         shader::set(
             &mut sky,
             map,
@@ -1443,13 +1463,7 @@ pub extern "C" fn ba_camera_key_loc(scene: u64, frame: u32, x: f32, y: f32, z: f
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn ba_camera_key_target(
-    scene: u64,
-    frame: u32,
-    x: f32,
-    y: f32,
-    z: f32,
-) -> BaStatus {
+pub extern "C" fn ba_camera_key_target(scene: u64, frame: u32, x: f32, y: f32, z: f32) -> BaStatus {
     edit(scene, |d| {
         let v = [x, y, z];
         if !v.into_iter().all(f32::is_finite) {
@@ -1472,12 +1486,7 @@ pub extern "C" fn ba_camera_key_lens(scene: u64, frame: u32, lens_mm: f32) -> Ba
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn ba_camera_key_dof(
-    scene: u64,
-    frame: u32,
-    focus_m: f32,
-    fstop: f32,
-) -> BaStatus {
+pub extern "C" fn ba_camera_key_dof(scene: u64, frame: u32, focus_m: f32, fstop: f32) -> BaStatus {
     edit(scene, |d| {
         if !nonnegative([focus_m, fstop]) || (focus_m == 0.0) != (fstop == 0.0) {
             return Err(invalid("invalid camera DOF keyframe"));
@@ -1695,15 +1704,15 @@ pub unsafe extern "C" fn ba_scene_render(
         let cfg = unsafe { pointer(film.cast_mut())?.read() };
         let (raw_device, path) = unsafe { (text(device)?, path_text(png)?) };
         let device = worker::normalize_device(&raw_device)?;
-        if count == 0
-            || count > isize::MAX as usize / 4
-            || cfg.columns == 0 && count != 1
-        {
+        if count == 0 || count > isize::MAX as usize / 4 || cfg.columns == 0 && count != 1 {
             return Err(invalid("invalid device or frame list"));
         }
         let frames =
             unsafe { std::slice::from_raw_parts(pointer(frames.cast_mut())?.as_ptr(), count) };
-        if let Some(parent) = Path::new(&path).parent().filter(|p| !p.as_os_str().is_empty()) {
+        if let Some(parent) = Path::new(&path)
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+        {
             fs::create_dir_all(parent).map_err(io)?;
         }
         let dir = worker::scratch()?;

@@ -219,7 +219,7 @@ pub struct SnowFall {
 pub struct SnowPowder {
     pub capacity: u32 = 400000u32
     pub threshold: f32 = 0.6
-    pub rate: f32 = 14.0
+    pub rate: f32 = 90.0
     pub radius: [f32; 2] = [0.0003, 0.0014]
     pub seed: u32 = 1u32
 }

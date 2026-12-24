@@ -1,7 +1,10 @@
 //! One-shot, frame-local Cycles jobs, OCIO color management, HDR glare/bloom,
 //! multilayer EXR/AOVs, and GPU selected-to-active / tangent-normal baking.
 use super::*;
-use ba_bake_gpu::{Corner as BakeCorner, Format as BakeFormat, Map as BakeMap, Settings as BakeSettings, Triangle as BakeTriangle};
+use ba_bake_gpu::{
+    Corner as BakeCorner, Format as BakeFormat, Map as BakeMap, Settings as BakeSettings,
+    Triangle as BakeTriangle,
+};
 use ba_scene_graph::{MaterialGraph, shader::Value};
 use glam::{Mat4, Vec3};
 use std::path::{Path, PathBuf};
@@ -134,7 +137,8 @@ pub(super) fn apply_glare_rgba8(img: &mut image::RgbaImage, cfg: BaGlareConfig) 
         for x in 0..w {
             let mut acc = [0.0f32; 3];
             for (ki, &kw) in kernel.iter().enumerate() {
-                let sx = (x as isize + ki as isize - radius as isize).clamp(0, w as isize - 1) as usize;
+                let sx =
+                    (x as isize + ki as isize - radius as isize).clamp(0, w as isize - 1) as usize;
                 let px = bright[y * w + sx];
                 acc[0] += px[0] * kw;
                 acc[1] += px[1] * kw;
@@ -148,7 +152,8 @@ pub(super) fn apply_glare_rgba8(img: &mut image::RgbaImage, cfg: BaGlareConfig) 
         for x in 0..w {
             let mut acc = [0.0f32; 3];
             for (ki, &kw) in kernel.iter().enumerate() {
-                let sy = (y as isize + ki as isize - radius as isize).clamp(0, h as isize - 1) as usize;
+                let sy =
+                    (y as isize + ki as isize - radius as isize).clamp(0, h as isize - 1) as usize;
                 let px = tmp[sy * w + x];
                 acc[0] += px[0] * kw;
                 acc[1] += px[1] * kw;
@@ -256,7 +261,10 @@ pub unsafe extern "C" fn ba_image_apply_glare(
         }
         let mut img = image::open(&input).map_err(engine)?.into_rgba8();
         apply_glare_rgba8(&mut img, c);
-        if let Some(parent) = Path::new(&output).parent().filter(|p| !p.as_os_str().is_empty()) {
+        if let Some(parent) = Path::new(&output)
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+        {
             fs::create_dir_all(parent).map_err(io)?;
         }
         img.save(&output).map_err(engine)?;
@@ -579,7 +587,11 @@ pub unsafe extern "C" fn ba_scene_bake_selected(
             directx: c.directx != 0,
             aa: c.aa.max(1),
             ao_samples: c.ao_samples.max(1),
-            ao_distance: if c.ao_distance > 0.0 { c.ao_distance } else { 1.0 },
+            ao_distance: if c.ao_distance > 0.0 {
+                c.ao_distance
+            } else {
+                1.0
+            },
             cage_extrusion: c.cage_extrusion.max(0.0),
             max_ray_distance: if c.max_ray_distance > 0.0 {
                 c.max_ray_distance

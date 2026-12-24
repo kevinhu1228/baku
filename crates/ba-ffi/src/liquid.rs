@@ -213,10 +213,7 @@ pub(super) fn rain_attribute(
     values: Vec<[f32; 4]>,
 ) -> anyhow::Result<()> {
     let mesh = &graph.meshes[&scene::id(4, i)];
-    anyhow::ensure!(
-        values.len() == mesh.positions.len(),
-        "invalid rain weights"
-    );
+    anyhow::ensure!(values.len() == mesh.positions.len(), "invalid rain weights");
     graph.entities.get_mut(&scene::id(3, i)).unwrap().visibility &= !32;
     let mut data = (label.len() as u32).to_le_bytes().to_vec();
     data.extend(label.as_bytes());
@@ -306,8 +303,7 @@ fn icosphere_templates() -> &'static (UnitSphere, UnitSphere) {
                         coarse_indices.extend([pi, pk, pj]);
                     }
                     for [p, q, r] in [[pi, a, c], [pj, b, a], [pk, c, b], [a, b, c]] {
-                        let v = verts[p as usize]
-                            .dot(verts[q as usize].cross(verts[r as usize]));
+                        let v = verts[p as usize].dot(verts[q as usize].cross(verts[r as usize]));
                         if v > 0.0 {
                             fine_indices.extend([p, q, r]);
                         } else {
@@ -388,9 +384,7 @@ fn smooth_droplets(
         for &u in &template.verts {
             let p =
                 center + across * (u.x * r_perp) + side * (u.y * r_perp) + dir * (u.z * r_axial);
-            let n = (across * (u.x * inv_perp)
-                + side * (u.y * inv_perp)
-                + dir * (u.z * inv_axial))
+            let n = (across * (u.x * inv_perp) + side * (u.y * inv_perp) + dir * (u.z * inv_axial))
                 .normalize_or_zero();
             mesh.positions.push(p.to_array());
             mesh.normals.push(n.to_array());
@@ -591,7 +585,9 @@ enum Input {
 
 impl Source {
     fn install(d: &mut Document, layers: Layers, input: Input) -> Result {
-        d.film.liquids.push(Arc::new(Mutex::new(Self { layers, input })));
+        d.film
+            .liquids
+            .push(Arc::new(Mutex::new(Self { layers, input })));
         Ok(())
     }
 
@@ -1083,9 +1079,7 @@ pub unsafe extern "C" fn ba_scene_liquid(
         let mut config_hasher = blake3::Hasher::new();
         config_hasher.update(b"ba_scene_liquid_v2");
         config_hasher.update(&[u8::from(ballistic_only)]);
-        config_hasher.update(
-            &serde_json::to_vec(&domain).map_err(|e| invalid(&e.to_string()))?,
-        );
+        config_hasher.update(&serde_json::to_vec(&domain).map_err(|e| invalid(&e.to_string()))?);
 
         let mut sim = FluidSession::new();
         sim.init_domain(domain)
@@ -1247,9 +1241,8 @@ pub unsafe extern "C" fn ba_scene_liquid(
                 keyframes,
                 phase: None,
             };
-            config_hasher.update(
-                &serde_json::to_vec(&emitter).map_err(|e| invalid(&e.to_string()))?,
-            );
+            config_hasher
+                .update(&serde_json::to_vec(&emitter).map_err(|e| invalid(&e.to_string()))?);
             sim.add_emitter(emitter)
                 .map_err(|e| invalid(&e.to_string()))?;
         }
@@ -1284,9 +1277,8 @@ pub unsafe extern "C" fn ba_scene_liquid(
                 friction_override,
                 adhesion_override,
             };
-            config_hasher.update(
-                &serde_json::to_vec(&collider).map_err(|e| invalid(&e.to_string()))?,
-            );
+            config_hasher
+                .update(&serde_json::to_vec(&collider).map_err(|e| invalid(&e.to_string()))?);
             sim.add_obstacle(collider)
                 .map_err(|e| invalid(&e.to_string()))?;
         }
@@ -1296,8 +1288,8 @@ pub unsafe extern "C" fn ba_scene_liquid(
         // (step_frame strips any prefill particle inside a solid via MeshClearance).
         let report = sim.validate_scene().map_err(|e| invalid(&e.to_string()))?;
         for issue in report.issues {
-            let prefill_clip = issue.code == "EMITTER_INSIDE_COLLIDER"
-                && issue.message.contains("'Prefill.");
+            let prefill_clip =
+                issue.code == "EMITTER_INSIDE_COLLIDER" && issue.message.contains("'Prefill.");
             let multi_prefill = issue.code == "TOO_MANY_SIMULTANEOUS_EMITTERS" && has_prefill;
             if !prefill_clip && !multi_prefill {
                 return Err(invalid(&format!("{}: {}", issue.code, issue.message)));
@@ -1713,8 +1705,14 @@ mod tests {
             Ok((liq.geometry.positions.len(), tris))
         })
         .unwrap();
-        assert!(f0_liquid_verts > 500, "frame 0 prefill verts={f0_liquid_verts}");
-        assert!(f0_liquid_tris > 500, "frame 0 prefill tris={f0_liquid_tris}");
+        assert!(
+            f0_liquid_verts > 500,
+            "frame 0 prefill verts={f0_liquid_verts}"
+        );
+        assert!(
+            f0_liquid_tris > 500,
+            "frame 0 prefill tris={f0_liquid_tris}"
+        );
 
         // Verify frame 10 has smooth 80-tri spray droplets AND liquid spilling over the rim down the sticky outer wall
         let (f10_liquid_verts, f10_spray_verts, f10_spray_tris, outer_wall_verts) =
@@ -1752,8 +1750,15 @@ mod tests {
         eprintln!(
             "SANITY_OK: f0_liquid_verts={f0_liquid_verts} f0_liquid_tris={f0_liquid_tris}              f10_liquid_verts={f10_liquid_verts} f10_spray_verts={f10_spray_verts}              f10_spray_tris={f10_spray_tris} outer_wall_spill_verts={outer_wall_verts}"
         );
-        assert!(f10_spray_verts > 0 && f10_spray_tris > 0, "expected real spray droplets at frame 10");
-        assert_eq!(f10_spray_tris % 80, 0, "expected 80-tri smooth ellipsoidal droplets");
+        assert!(
+            f10_spray_verts > 0 && f10_spray_tris > 0,
+            "expected real spray droplets at frame 10"
+        );
+        assert_eq!(
+            f10_spray_tris % 80,
+            0,
+            "expected 80-tri smooth ellipsoidal droplets"
+        );
         assert!(
             outer_wall_verts > 20,
             "expected blood spilling over the sticky rim down the outer wall (got {outer_wall_verts})"
@@ -1991,7 +1996,10 @@ mod tests {
 
         // Jump directly to frame 10 (solves & caches frames 0..=10)
         let (steps_after_10, pos_10, _idx_10) = eval_and_steps(scene, 10);
-        assert!(steps_after_10 >= 10, "expected >= 10 sim steps for frame 10, got {steps_after_10}");
+        assert!(
+            steps_after_10 >= 10,
+            "expected >= 10 sim steps for frame 10, got {steps_after_10}"
+        );
         assert!(!pos_10.is_empty());
 
         // Seek backward to frame 3: MUST hit cache with ZERO additional sim steps!

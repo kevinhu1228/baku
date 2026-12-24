@@ -125,10 +125,9 @@ pub(super) fn add(g: &mut MaterialGraph, name: &str) -> Result<u32> {
             ("feature", Enum("f1".into())),
             ("metric", Enum("euclidean".into())),
         ]),
-        "wave_texture" => BTreeMap::from([
-            ("scale", F32(5.0)),
-            ("wave_type", Enum("bands".into())),
-        ]),
+        "wave_texture" => {
+            BTreeMap::from([("scale", F32(5.0)), ("wave_type", Enum("bands".into()))])
+        }
         "brick_texture" => BTreeMap::from([
             ("scale", F32(5.0)),
             ("mortar_size", F32(0.02)),
@@ -157,14 +156,8 @@ pub(super) fn add(g: &mut MaterialGraph, name: &str) -> Result<u32> {
             ("scale", F32(1.0)),
             ("space", Enum("object".into())),
         ]),
-        "normal_map" => BTreeMap::from([
-            ("strength", F32(1.0)),
-            ("space", Enum("tangent".into())),
-        ]),
-        "ambient_occlusion" => BTreeMap::from([
-            ("distance", F32(1.0)),
-            ("samples", I32(16)),
-        ]),
+        "normal_map" => BTreeMap::from([("strength", F32(1.0)), ("space", Enum("tangent".into()))]),
+        "ambient_occlusion" => BTreeMap::from([("distance", F32(1.0)), ("samples", I32(16))]),
         "bevel" => BTreeMap::from([("radius", F32(0.05)), ("samples", I32(4))]),
         "mapping" => BTreeMap::from([
             ("mapping_type", Enum("point".into())),
@@ -172,10 +165,7 @@ pub(super) fn add(g: &mut MaterialGraph, name: &str) -> Result<u32> {
         ]),
         "math" => BTreeMap::from([("math_type", Enum("add".into()))]),
         "vector_math" => BTreeMap::from([("math_type", Enum("add".into()))]),
-        "mix_color" => BTreeMap::from([
-            ("blend_type", Enum("mix".into())),
-            ("fac", F32(0.5)),
-        ]),
+        "mix_color" => BTreeMap::from([("blend_type", Enum("mix".into())), ("fac", F32(0.5))]),
         "map_range" => BTreeMap::from([
             ("from_min", F32(0.0)),
             ("from_max", F32(1.0)),

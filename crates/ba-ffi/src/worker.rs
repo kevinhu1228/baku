@@ -628,8 +628,17 @@ pub(super) fn render_snapshot(
     }
     if let Some((erased, call)) = LIVE_HOOK.with(|slot| slot.get()) {
         // SAFETY: `erased` and `call` were installed together on this thread by `with_live_render`.
-        return unsafe { call(erased, std::sync::Arc::new(snapshot), width, height, samples, &device) }
-            .map_err(crate::engine);
+        return unsafe {
+            call(
+                erased,
+                std::sync::Arc::new(snapshot),
+                width,
+                height,
+                samples,
+                &device,
+            )
+        }
+        .map_err(crate::engine);
     }
     let job = crate::scene::encode_snapshot(&snapshot).map_err(crate::engine)?;
     let dir = scratch()?;

@@ -765,6 +765,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "ba-snow-gpu"
+version = "0.7.5"
+dependencies = [
+ "ba-fluid-gpu",
+ "blake3",
+ "bytemuck",
+ "glam",
+ "tempfile",
+ "thiserror 2.0.21",
+ "wgpu",
+]
+
+[[package]]
 name = "ba-spec"
 version = "0.7.5"
 dependencies = [

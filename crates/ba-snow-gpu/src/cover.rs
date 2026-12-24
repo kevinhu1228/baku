@@ -1,0 +1,1 @@
+//! Resting cover sampler.

@@ -142,7 +142,8 @@ fn advance(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_index
       place[id] = vec4(corner + bitcast<vec3<u32>>(vec3<i32>(round(p * FX))), bitcast<u32>(flow.compaction));
       strain_a[id] = vec4(flow.strain.d, flow.damage);
       strain_b[id] = vec4(flow.strain.o, bitcast<f32>(attr & ~FRESH));
-      c = c * (1.0 - m.extra.y);
+      // Damps deformation only; rigid spin is not friction.
+      c = c - (0.5 * m.extra.y) * (c + transpose(c));
     }
     let fill = fill_of(attr);
     let mass = m.bond.z * fill;

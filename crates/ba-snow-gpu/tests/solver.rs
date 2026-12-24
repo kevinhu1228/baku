@@ -271,3 +271,60 @@ fn the_surface_is_closed_and_encloses_the_snow() {
     assert!(facing > 0.0);
     assert!(hi - lo < 0.0005, "an untouched top is flat");
 }
+
+#[test]
+fn a_rolling_wheel_leaves_a_continuous_track() {
+    if !gpu() {
+        return;
+    }
+    let (r, x0, x1, n) = (0.3f32, -0.7f32, 0.7f32, 40);
+    let lie = glam::Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
+    let keys = (0..=n)
+        .map(|f| {
+            let x = x0 + (x1 - x0) * f as f32 / n as f32;
+            ColliderKeyframe {
+                frame: f,
+                translation: [x, 0.0, r + 0.03],
+                rotation: (glam::Quat::from_rotation_y((x - x0) / r) * lie).to_array(),
+            }
+        })
+        .collect();
+    let wheel = SnowCollider::new(
+        "wheel",
+        ColliderShape::Cylinder {
+            center: [0.0; 3],
+            radius: r,
+            half_height: 0.08,
+        },
+    )
+    .keys(keys)
+    .grip(0.4, 0.0);
+    let mut s = SnowSolver::new(SnowConfig {
+        cell: 0.02,
+        min: [-1.1, -0.4, -0.1],
+        max: [1.1, 0.4, 0.8],
+        colliders: vec![ground(), wheel],
+        ..Default::default()
+    })
+    .unwrap();
+    s.add(
+        &block([-0.6, -0.3, 0.0], [0.6, 0.3, 0.14], 0.01, [0.0; 3]),
+        true,
+    )
+    .unwrap();
+    for _ in 0..n + 4 {
+        s.step_frame().unwrap();
+    }
+    let out = s.read_particles().unwrap();
+    let tops: Vec<f32> = (0..10)
+        .map(|k| {
+            let x = -0.5 + 0.1 * k as f32;
+            out.iter()
+                .filter(|p| (p.position[0] - x).abs() < 0.03 && p.position[1].abs() < 0.04)
+                .map(|p| p.position[2])
+                .fold(0.0, f32::max)
+        })
+        .collect();
+    eprintln!("track {tops:?}");
+    assert!(tops.iter().all(|t| *t < 0.08), "{tops:?}");
+}

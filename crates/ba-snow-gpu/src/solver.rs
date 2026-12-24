@@ -705,7 +705,7 @@ impl SnowSolver {
                 } else {
                     1.0
                 },
-                c.rest_speed * 5.0,
+                c.rest_speed * 1.6,
                 0.0,
                 0.0,
             ],

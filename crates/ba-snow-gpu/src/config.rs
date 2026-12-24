@@ -1,4 +1,4 @@
-use glam::Vec3;
+use glam::{Quat, Vec3};
 
 use crate::{SnowError, SnowResult};
 use ba_fluid_gpu::collider::{Collider, ColliderKeyframe, ColliderPose, ColliderShape};
@@ -290,8 +290,64 @@ impl SnowCollider {
         self
     }
 
+    /// Pose and velocity at a fractional frame. Keys are joined with
+    /// continuous velocity: linear joints would strike the snow with a shock
+    /// at every key.
     pub(crate) fn pose(&self, frame: f64, frame_dt: f32) -> ColliderPose {
-        self.solid.pose(frame, frame_dt)
+        let mut pose = self.solid.pose(frame, frame_dt);
+        let keys = &self.solid.keyframes;
+        let end = keys.partition_point(|k| f64::from(k.frame) < frame);
+        if end == 0 || end == keys.len() {
+            return pose;
+        }
+        let rate = |i: usize| -> Option<(Vec3, Vec3)> {
+            let (a, b) = (keys.get(i.wrapping_sub(1))?, keys.get(i)?);
+            let span = (b.frame - a.frame) as f32;
+            let turn = Quat::from_array(b.rotation).normalize()
+                * Quat::from_array(a.rotation).normalize().conjugate();
+            let turn = if turn.w < 0.0 { -turn } else { turn }.to_scaled_axis();
+            Some((
+                (Vec3::from(b.translation) - Vec3::from(a.translation)) / span,
+                turn / span,
+            ))
+        };
+        let Some((shift, turn)) = rate(end) else {
+            return pose;
+        };
+        // Harmonic mean per axis: no overshoot, and rest stays rest.
+        let blend = |other: Option<(Vec3, Vec3)>| {
+            let mean = |p: Vec3, q: Vec3| {
+                Vec3::from_array(std::array::from_fn(|k| {
+                    if p[k] * q[k] > 0.0 {
+                        2.0 * p[k] * q[k] / (p[k] + q[k])
+                    } else {
+                        0.0
+                    }
+                }))
+            };
+            other.map_or((shift, turn), |o| (mean(o.0, shift), mean(o.1, turn)))
+        };
+        let (v0, w0) = blend(rate(end - 1));
+        let (v1, w1) = blend(rate(end + 1));
+        let (a, b) = (&keys[end - 1], &keys[end]);
+        let span = (b.frame - a.frame) as f32;
+        let t = ((frame - f64::from(a.frame)) / f64::from(span)) as f32;
+        let (t2, t3) = (t * t, t * t * t);
+        let at = |total: Vec3, p: Vec3, q: Vec3| {
+            ((t3 - 2.0 * t2 + t) * p + (t3 - t2) * q) * span + (3.0 * t2 - 2.0 * t3) * total
+        };
+        let speed = |total: Vec3, p: Vec3, q: Vec3| {
+            (3.0 * t2 - 4.0 * t + 1.0) * p
+                + (3.0 * t2 - 2.0 * t) * q
+                + (6.0 * t - 6.0 * t2) * total / span
+        };
+        pose.translation = Vec3::from(a.translation) + at(shift * span, v0, v1);
+        pose.linear_velocity = speed(shift * span, v0, v1) / frame_dt;
+        pose.rotation = (Quat::from_scaled_axis(at(turn * span, w0, w1))
+            * Quat::from_array(a.rotation))
+        .normalize();
+        pose.angular_velocity = speed(turn * span, w0, w1) / frame_dt;
+        pose
     }
 
     /// Largest distance of any point from the rotation pivot, metres.
@@ -420,5 +476,63 @@ impl SnowConfig {
                     + pose.angular_velocity.length() * c.radius().unwrap_or(span).min(span)
             })
             .fold(0.0, f32::max)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keyed_motion_has_continuous_velocity_and_hits_its_keys() {
+        let q = |a: f32| Quat::from_rotation_y(a).to_array();
+        let keys = [
+            (0, 0.0, 0.0),
+            (4, 0.0, 0.0),
+            (8, 0.4, 0.5),
+            (12, 1.0, 1.2),
+            (20, 1.0, 1.2),
+        ];
+        let solid = SnowCollider::new(
+            "s",
+            ColliderShape::Sphere {
+                center: [0.0; 3],
+                radius: 0.1,
+            },
+        )
+        .keys(
+            keys.iter()
+                .map(|&(frame, x, a)| ColliderKeyframe {
+                    frame,
+                    translation: [x, 0.0, 0.0],
+                    rotation: q(a),
+                })
+                .collect(),
+        );
+        let dt = 1.0 / 24.0;
+        for (frame, x, a) in keys {
+            let p = solid.pose(f64::from(frame), dt);
+            assert!((p.translation.x - x).abs() < 1e-5, "{frame}");
+            assert!(
+                p.rotation.angle_between(Quat::from_rotation_y(a)) < 1e-3,
+                "{frame}"
+            );
+            let (before, after) = (
+                solid.pose(f64::from(frame) - 1e-3, dt),
+                solid.pose(f64::from(frame) + 1e-3, dt),
+            );
+            assert!(
+                (before.linear_velocity - after.linear_velocity).length() < 0.02,
+                "{frame}"
+            );
+            assert!(
+                (before.angular_velocity - after.angular_velocity).length() < 0.02,
+                "{frame}"
+            );
+        }
+        let (a, b) = (solid.pose(6.0, dt), solid.pose(6.001, dt));
+        assert!(
+            ((b.translation - a.translation).x / (0.001 * dt) - a.linear_velocity.x).abs() < 0.02
+        );
     }
 }

@@ -136,6 +136,9 @@ fn advance(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_index
       }
       let kept = clamp(p, vec3(-0.499), vec3(5.499));
       if (any(kept != p)) { atomicAdd(&counters[9], 1u); p = kept; }
+      // Leaving snow waits in the margin until the end of the frame removes it.
+      let first = vec3<f32>(origin * 4u);
+      p = clamp(p, vec3(7.0) - first, vec3<f32>(frame.pages.xyz * 4u) - 7.0 - first);
     }
     let flow = snow_flow(m, noise_of(attr), e, compaction, damage);
     if (awake) {

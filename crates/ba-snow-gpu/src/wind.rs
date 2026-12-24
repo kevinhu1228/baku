@@ -643,12 +643,13 @@ mod tests {
         if !gpu() {
             return;
         }
-        let solver = SnowSolver::new(config(
+        let mut solver = SnowSolver::new(config(
             [-1.2, -1.2, 0.0],
             [1.2, 1.2, 1.2],
             vec![box_collider([0.0, 0.0, 0.6], [0.18, 0.18, 0.6])],
         ))
         .unwrap();
+        solver.prepare_air(0).unwrap();
         let mut cfg = wind_config(0.08, [3.0, 0.0, 0.0]);
         cfg.gust = 0.0;
         cfg.turbulence = 0.0;
@@ -682,7 +683,10 @@ mod tests {
         if !gpu() {
             return;
         }
-        let solver = SnowSolver::new(config([-1.0, -1.0, 0.0], [1.0, 1.0, 1.0], vec![])).unwrap();
+        let mut solver =
+            SnowSolver::new(config([-1.0, -1.0, 0.0], [1.0, 1.0, 1.0], vec![])).unwrap();
+        solver.prepare_air(0).unwrap();
+        solver.prepare_air(0).unwrap();
         let mut cfg = wind_config(0.1, [4.0, 0.0, 0.0]);
         cfg.gust = 0.0;
         cfg.turbulence = 0.0;
@@ -719,12 +723,13 @@ mod tests {
         if !gpu() {
             return;
         }
-        let solver = SnowSolver::new(config(
+        let mut solver = SnowSolver::new(config(
             [-1.5, -1.5, 0.0],
             [1.5, 1.5, 1.5],
             vec![box_collider([0.0, 0.0, 0.75], [0.2, 0.2, 0.75])],
         ))
         .unwrap();
+        solver.prepare_air(0).unwrap();
         let mut cfg = wind_config(0.08, [4.0, 0.0, 0.0]);
         cfg.gust = 0.0;
         cfg.turbulence = 0.0;
@@ -770,8 +775,9 @@ mod tests {
         };
         let moving = box_collider([0.0, 0.0, 0.5], [0.15, 0.15, 0.25])
             .keys(vec![key(0, -0.6), key(24, 0.6)]);
-        let solver =
+        let mut solver =
             SnowSolver::new(config([-1.2, -1.2, 0.0], [1.2, 1.2, 1.0], vec![moving])).unwrap();
+        solver.prepare_air(0).unwrap();
         let mut cfg = wind_config(0.08, [0.0, 0.0, 0.0]);
         cfg.gust = 0.0;
         cfg.turbulence = 0.0;
@@ -803,8 +809,9 @@ mod tests {
         };
         let moving =
             box_collider([0.0, 0.0, 0.4], [0.15, 0.15, 0.3]).keys((0..=120).map(key).collect());
-        let solver =
+        let mut solver =
             SnowSolver::new(config([-1.0, -1.0, 0.0], [1.0, 1.0, 0.8], vec![moving])).unwrap();
+        solver.prepare_air(0).unwrap();
         let mut cfg = wind_config(0.14, [2.5, 0.4, 0.0]);
         cfg.gust = 0.5;
         cfg.turbulence = 0.6;
@@ -825,7 +832,10 @@ mod tests {
         if !gpu() {
             return;
         }
-        let solver = SnowSolver::new(config([-0.5, -0.5, 0.0], [0.5, 0.5, 0.5], vec![])).unwrap();
+        let mut solver =
+            SnowSolver::new(config([-0.5, -0.5, 0.0], [0.5, 0.5, 0.5], vec![])).unwrap();
+        solver.prepare_air(0).unwrap();
+        solver.prepare_air(0).unwrap();
         let header = r#"
 struct WindGrid {
   dims: vec4<u32>,
@@ -852,12 +862,13 @@ fn check(@builtin(global_invocation_id) id: vec3<u32>) {
         if !gpu() {
             return;
         }
-        let solver = SnowSolver::new(config(
+        let mut solver = SnowSolver::new(config(
             [0.0, 0.0, 0.0],
             [4.8, 4.8, 2.4],
             vec![box_collider([2.4, 2.4, 0.8], [0.3, 0.3, 0.5])],
         ))
         .unwrap();
+        solver.prepare_air(0).unwrap();
         let cfg = wind_config(0.05, [5.0, 0.5, 0.0]);
         let mut wind = Wind::new(&solver, &cfg).unwrap();
         step(&mut wind, &solver, 1);

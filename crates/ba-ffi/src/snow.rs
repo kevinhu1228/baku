@@ -1249,8 +1249,10 @@ impl Source {
             emit_air("Powder", &powder, look.powder_material, &mut add_mesh)?;
         }
 
-        if look.mist_density > 0.0 && !snow.air.is_empty() {
-            if let Some(grid) = crystal::density_grid(&snow.air, look.mist_cell)? {
+        if look.mist_density > 0.0
+            && let Some(grid) = crystal::density_grid(&snow.air, look.mist_cell)?
+        {
+            {
                 let frame = mist_frame(&grid);
                 if !frame.is_empty() {
                     let bytes = vdb_writer::write_vdb_bytes(&frame, false)

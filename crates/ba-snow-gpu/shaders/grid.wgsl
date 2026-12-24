@@ -50,9 +50,11 @@ fn settle(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_index)
       let away = dot(rel, h.normal);
       var slip = rel - away * h.normal;
       let speed = length(slip);
-      // The bond is a traction limit. It weakens once the snow slides, so a
-      // slab that lets go keeps going.
-      let hold = pose.angular.w * frame.unit.z / mass * exp(-length(rel) * frame.unit.y * 4.0);
+      // The bond is a traction limit. What exceeds it is real sliding, and
+      // that weakens the bond, so a slab that lets go keeps going.
+      let bond = pose.angular.w * frame.unit.z / mass;
+      let loose = max(length(vec2(speed, max(away, 0.0))) - bond, 0.0);
+      let hold = bond * exp(-loose * frame.unit.y * 4.0);
       let grip = pose.linear.w * max(-away, 0.0) + hold;
       slip *= max(1.0 - grip / max(speed, 1e-12), 0.0);
       let next = wall + slip + h.normal * max(away - hold, 0.0);

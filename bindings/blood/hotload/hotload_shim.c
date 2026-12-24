@@ -633,3 +633,24 @@ BA_HIDDEN BaStatus ba_scene_import_asset(BaScene scene, const char *path, uint32
 BA_HIDDEN BaStatus ba_scene_export_asset(BaScene scene, uint32_t frame, const char *path) {
   BA_REQ_API(); return BA_TLS_HOST->scene_export_asset(scene, frame, path);
 }
+BA_HIDDEN BaStatus ba_scene_snow(BaScene scene, const BaSnowConfig *cfg,
+                                 const BaSnowMaterial *materials, size_t material_count,
+                                 const BaSnowSolid *solids, size_t solid_count,
+                                 const BaSnowCover *covers, size_t cover_count,
+                                 const uint32_t *receivers, size_t receiver_count,
+                                 const BaSnowVolume *volumes, size_t volume_count,
+                                 const BaSnowWind *wind, const BaSnowFall *fall,
+                                 const BaSnowPowder *powder, const BaSnowLook *look,
+                                 const char *cache_dir, uint32_t *out) {
+  BA_REQ_API(); return BA_TLS_HOST->scene_snow(scene, cfg, materials, material_count, solids, solid_count,
+    covers, cover_count, receivers, receiver_count, volumes, volume_count, wind, fall, powder, look, cache_dir, out);
+}
+BA_HIDDEN BaStatus ba_scene_snow_stats(BaScene scene, uint32_t index, BaSnowStats *stats) {
+  BA_REQ_API(); return BA_TLS_HOST->scene_snow_stats(scene, index, stats);
+}
+BA_HIDDEN BaStatus ba_scene_snow_contact(BaScene scene, uint32_t index, uint32_t solid, float out[6]) {
+  BA_REQ_API(); return BA_TLS_HOST->scene_snow_contact(scene, index, solid, out);
+}
+BA_HIDDEN BaStatus ba_snow_material(const char *name, BaSnowMaterial *out) {
+  BA_REQ_API(); return BA_TLS_HOST->snow_material(name, out);
+}
